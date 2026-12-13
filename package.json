@@ -1,27 +1,54 @@
 {
-  "name": "app",
+  "name": "the-ultimatum",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "db:seed": "node --env-file=.env.local --experimental-strip-types scripts/seed.ts",
+    "jobs:dev": "npx --yes inngest-cli@latest dev -u http://localhost:3000/api/inngest",
+    "format": "prettier --write ."
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@googleapis/gmail": "^22.2.0",
+    "@radix-ui/react-slot": "^1.5.3",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
+    "google-auth-library": "^11.4.0",
+    "inngest": "^4.27.0",
+    "lucide-react": "^1.91.0",
     "next": "16.5.1",
+    "postgres": "^4.3.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "prettier": "^3.10.2",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.28.0"
 }

@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# THE ULTIMATUM
 
-## Getting Started
+AI-assisted managed B2B lead generation: researched outreach, disciplined follow-up, and every reply triaged in minutes.
 
-First, run the development server:
+- **Architecture and where everything lives:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Account setup checklist:** [docs/SETUP.md](docs/SETUP.md)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Stack
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Next.js 16 (App Router, TS, Tailwind 4, shadcn/ui) · Supabase (Postgres, Auth, RLS) · Drizzle ORM · Inngest (jobs) · Gmail API (OAuth) · Claude API · Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| | |
+|---|---|
+| `pnpm dev` | App on http://localhost:3000 |
+| `pnpm jobs:dev` | Inngest dev server on http://localhost:8288 (run alongside `pnpm dev`) |
+| `pnpm db:generate` | Create a migration after editing `src/server/db/schema` |
+| `pnpm db:migrate` | Apply migrations to `DIRECT_DATABASE_URL` / `DATABASE_URL` |
+| `pnpm db:studio` | Browse the DB |
+| `pnpm db:seed <email> "<client>"` | Bootstrap workspace + owner (+ first client) |
+| `pnpm test` | Unit tests. Set `TEST_DATABASE_URL` to also run DB integration tests |
+| `pnpm typecheck` · `pnpm lint` · `pnpm build` | What CI runs |
 
-## Learn More
+## Ground rules
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Every tenant table has `workspace_id`. Every server query filters by it.
+2. Schema changes go through `src/server/db/schema` → `pnpm db:generate` → commit the migration. CI fails on drift.
+3. AI runs at prep time and its output is saved. Sending never calls AI.
+4. No email leaves unless the campaign is approved, the draft is approved, the prospect isn't suppressed, and `SENDING_ENABLED=true`.
+5. Secrets live in `.env.local` / Vercel env only. OAuth tokens are encrypted at rest.
