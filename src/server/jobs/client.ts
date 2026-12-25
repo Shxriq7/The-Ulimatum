@@ -10,3 +10,4 @@ export const replyReceived = eventType("reply/received", { schema: z.object({ me
 export const humanAttentionNeeded = eventType("reply/needs-human", {
   schema: z.object({ messageId: z.uuid(), label: z.string(), opportunityId: z.uuid().nullable() }),
 });
+export const prepRequested = eventType("campaign/prep.requested", { schema: z.object({ enrollmentId: z.uuid() }) });

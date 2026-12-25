@@ -1,24 +1,22 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { config } from "@/lib/env";
 
-/** Supabase client bound to the current user's session (RLS applies). Use in Server Components / Actions / Route Handlers. */
+/** Supabase client bound to the current user's session (RLS applies). Server Components / Actions / Route Handlers. */
 export async function supabaseServer() {
   const cookieStore = await cookies();
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (toSet) => {
-          try {
-            toSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
-          } catch {
-            // Called from a Server Component: cookies are read-only there. proxy.ts refreshes sessions.
-          }
-        },
+  const { url, key } = config.supabase();
+  return createServerClient(url, key, {
+    cookies: {
+      getAll: () => cookieStore.getAll(),
+      setAll: (toSet) => {
+        try {
+          toSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+        } catch {
+          // Server Components can't set cookies; proxy.ts refreshes sessions.
+        }
       },
     },
-  );
+  });
 }

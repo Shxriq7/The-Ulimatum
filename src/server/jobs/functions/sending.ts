@@ -14,13 +14,24 @@ export const dispatchDueSends = inngest.createFunction(
   async ({ step }) => {
     const due = await step.run("find-due", async () =>
       db()
-        .select({ id: schema.enrollments.id, mailboxId: schema.enrollments.mailboxId })
+        .select({ id: schema.enrollments.id, mailboxId: schema.enrollments.mailboxId, step: schema.enrollments.currentStep })
         .from(schema.enrollments)
         .innerJoin(schema.campaigns, eq(schema.campaigns.id, schema.enrollments.campaignId))
         .where(and(eq(schema.enrollments.status, "active"), lte(schema.enrollments.nextSendAt, new Date()), inArray(schema.campaigns.status, ["active"])))
+        .orderBy(schema.enrollments.nextSendAt)
         .limit(500),
     );
-    const events = due.filter((r) => r.mailboxId).map((r) => sendStepDue.create({ enrollmentId: r.id, mailboxId: r.mailboxId! }));
+    // A mailbox sends at most 1 per 4 min, so only queue what it can send before the next run (10 min).
+    // Event ids dedupe repeats for the same enrollment+step within 24h.
+    const perMailbox = new Map<string, number>();
+    const events = due
+      .filter((r) => {
+        if (!r.mailboxId) return false;
+        const n = perMailbox.get(r.mailboxId) ?? 0;
+        perMailbox.set(r.mailboxId, n + 1);
+        return n < 3;
+      })
+      .map((r) => sendStepDue.create({ enrollmentId: r.id, mailboxId: r.mailboxId! }, { id: `send-${r.id}-${r.step + 1}` }));
     if (events.length) await step.sendEvent("fan-out", events);
     return { dispatched: events.length };
   },

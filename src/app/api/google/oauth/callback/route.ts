@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireOperator } from "@/server/auth/session";
 import { oauthClient, verifyState } from "@/server/integrations/gmail/oauth";
 import { encrypt } from "@/lib/crypto";
-import { env } from "@/lib/env";
+import { config } from "@/lib/env";
 import { db, schema } from "@/server/db";
 import { logEvent } from "@/server/modules/events";
 
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   const client = oauthClient();
   const { tokens } = await client.getToken(code);
   if (!tokens.refresh_token) return NextResponse.json({ error: "No refresh token returned. Remove app access in the Google account and retry." }, { status: 400 });
-  const ticket = await client.verifyIdToken({ idToken: tokens.id_token!, audience: env().GOOGLE_CLIENT_ID });
+  const ticket = await client.verifyIdToken({ idToken: tokens.id_token!, audience: config.google().clientId });
   const email = ticket.getPayload()?.email?.toLowerCase();
   if (!email) return NextResponse.json({ error: "Could not read mailbox email" }, { status: 400 });
 

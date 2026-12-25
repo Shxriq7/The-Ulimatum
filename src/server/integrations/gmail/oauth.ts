@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
-import { env } from "@/lib/env";
+import { config } from "@/lib/env";
 import { decrypt } from "@/lib/crypto";
 
 /**
@@ -18,12 +18,12 @@ export const GMAIL_SCOPES = [
 ];
 
 export function redirectUri() {
-  return `${env().APP_URL}/api/google/oauth/callback`;
+  return `${config.appUrl()}/api/google/oauth/callback`;
 }
 
 export function oauthClient() {
-  const e = env();
-  return new OAuth2Client({ clientId: e.GOOGLE_CLIENT_ID, clientSecret: e.GOOGLE_CLIENT_SECRET, redirectUri: redirectUri() });
+  const g = config.google();
+  return new OAuth2Client({ clientId: g.clientId, clientSecret: g.clientSecret, redirectUri: redirectUri() });
 }
 
 /** OAuth client authorised as a specific mailbox. Access tokens are refreshed automatically. */
@@ -38,7 +38,7 @@ export function oauthClientForMailbox(encryptedRefreshToken: string) {
 type State = { clientId: string; workspaceId: string; userId: string; exp: number; n: string };
 
 function sign(data: string) {
-  return createHmac("sha256", env().ENCRYPTION_KEY).update(data).digest("base64url");
+  return createHmac("sha256", config.encryptionKey()).update(data).digest("base64url");
 }
 
 export function createState(s: Omit<State, "exp" | "n">): string {
