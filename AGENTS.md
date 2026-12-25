@@ -18,7 +18,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Project rules (THE ULTIMATUM)
 
-Read `docs/ARCHITECTURE.md` first. Non-negotiables:
+Read `docs/ARCHITECTURE.md` first, and `docs/BRAND.md` before changing any screen or copy. Non-negotiables:
 - Multi-tenant: every tenant table has `workspace_id`; every Drizzle query in app code filters by it (Drizzle bypasses RLS).
 - Schema changes: edit `src/server/db/schema/*`, run `pnpm db:generate`, commit the SQL in `supabase/migrations/`. Hand-written SQL (RLS, triggers) goes in a `--custom` migration.
 - Business logic lives in `src/server/modules/` (no Next.js imports there). Inngest functions and routes stay thin.

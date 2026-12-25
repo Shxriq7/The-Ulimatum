@@ -4,12 +4,12 @@ import { Wordmark } from "@/components/brand/brand";
 import { signOut } from "./actions";
 
 const NAV = [
-  { href: "/portal", id: "leads", label: "Leads" },
+  { href: "/portal", id: "opportunities", label: "Opportunities" },
   { href: "/portal/profile", id: "details", label: "Your details" },
 ] as const;
 
 /** Header band shared by the portal pages. `hero` sits on the colour field, `children` below it. */
-export function PortalShell({ active, hero, children }: { active: "leads" | "details"; hero: React.ReactNode; children: React.ReactNode }) {
+export function PortalShell({ active, hero, children }: { active: "opportunities" | "details"; hero: React.ReactNode; children: React.ReactNode }) {
   return (
     <>
       <header className="bg-primary text-white">

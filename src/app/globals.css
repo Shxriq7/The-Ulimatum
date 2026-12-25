@@ -1,49 +1,44 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
-
+/*
+ * The Ultimatum brand tokens. The rules behind them are in docs/BRAND.md. The short version:
+ * ultramarine leads, white is the ground, and "yes" green appears only when a real person said yes.
+ */
 :root {
-  --radius: 0.6rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-}
+  color-scheme: light;
+  --radius: 0.625rem;
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --background: #ffffff;
+  --foreground: #0d0b2e;
+  --card: #ffffff;
+  --card-foreground: #0d0b2e;
+  --primary: #2016cc;
+  --primary-foreground: #ffffff;
+  --secondary: #ebebfe;
+  --secondary-foreground: #170f94;
+  --muted: #f4f4fb;
+  --muted-foreground: #585775;
+  --accent: #ebebfe;
+  --accent-foreground: #170f94;
+  --destructive: #b3202a;
+  --border: #e0e0ee;
+  --input: #8f8eae;
+  --ring: #2016cc;
+
+  /* Ultramarine, one step darker: hover states, panels on top of primary */
+  --deep: #170f94;
+  /* Reserved for a yes. `yes` is a fill (never text on white), `yes-ink` is its text colour. */
+  --yes: #5cf2a5;
+  --yes-soft: #d9fbe8;
+  --yes-ink: #07563a;
+  --warn-soft: #fff0cf;
+  --warn-ink: #734500;
+  --bad-soft: #fde8e8;
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -60,8 +55,13 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-stamp: var(--stamp);
   --color-deep: var(--deep);
+  --color-yes: var(--yes);
+  --color-yes-soft: var(--yes-soft);
+  --color-yes-ink: var(--yes-ink);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-ink: var(--warn-ink);
+  --color-bad-soft: var(--bad-soft);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -75,30 +75,21 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* The brand voice in type: Archivo, slightly wide and heavy. */
+  h1,
+  h2 {
+    font-stretch: 112%;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  ::selection {
+    background: var(--yes);
+    color: var(--foreground);
+  }
 }
 
-/* Client-facing look (login, onboarding, portal). The ops console keeps the neutral theme above. */
-.brand {
-  --font-geist-sans: var(--font-brand);
-  --radius: 0.75rem;
-  --foreground: #11132b;
-  --card-foreground: #11132b;
-  --primary: #2436c7;
-  --primary-foreground: #ffffff;
-  --secondary: #eceffd;
-  --secondary-foreground: #17237f;
-  --muted: #f3f5fe;
-  --muted-foreground: #565a78;
-  --accent: #eceffd;
-  --accent-foreground: #17237f;
-  --destructive: #b3261e;
-  --border: #dcdff0;
-  --input: #a9aeca;
-  --ring: #2436c7;
-  --stamp: #ff5a36;
-  --deep: #17237f;
-  color-scheme: light;
-  font-family: var(--font-brand), ui-sans-serif, system-ui, sans-serif;
-  color: var(--foreground);
-  background: var(--background);
+/* Wide, heavy setting for wordmarks and big figures outside headings */
+@utility display {
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
 }

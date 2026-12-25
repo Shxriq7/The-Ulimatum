@@ -15,6 +15,7 @@ import { Select } from "@/components/ui/select";
 import { Label, Hint } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { PageHeader } from "@/components/page-header";
 import { StageBadge } from "@/components/stage-badge";
 import { AccessLinkForm } from "./access-link-form";
 import { openAccessLinks } from "@/server/modules/access-links";
@@ -49,15 +50,14 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link href="/ops/clients" className="text-sm text-muted-foreground">← Clients</Link>
-        <h1 className="text-2xl font-semibold">{client.name}</h1>
-        <p className="text-xs text-muted-foreground">
+        <PageHeader back={{ href: "/ops/clients", label: "Clients" }} title={<>{client.name} <StageBadge value={client.status} /></>} />
+        <p className="mt-1 text-sm text-muted-foreground">
           {config.aiEnabled() ? `AI spend this month: $${aiSpent.toFixed(2)} of $${config.aiMonthlyCapUsd()} cap (${config.aiModel()})` : "AI is off (no Claude key): replies are sorted by rules and by you."}
         </p>
-        {sp.connected && <p className="mt-2 text-sm text-emerald-700">Connected {String(sp.connected)}. It starts in warming mode.</p>}
+        {sp.connected && <p className="mt-2 text-sm font-semibold text-primary">Connected {String(sp.connected)}. It starts in warming mode.</p>}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">
           {/* Offer & ICP */}
           <Card>
@@ -122,12 +122,12 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
                 <div><SubmitButton variant="secondary">Import</SubmitButton></div>
               </ActionForm>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[38rem] text-sm [&_td]:py-2.5 [&_td]:pr-4 [&_th]:pr-4 [&_th]:font-semibold">
                   <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1">Name</th><th>Email</th><th>Company</th><th>Title</th><th>Stage</th></tr></thead>
                   <tbody>
                     {prospects.map(({ p, company }) => (
                       <tr key={p.id} className="border-t">
-                        <td className="py-1.5">{[p.firstName, p.lastName].filter(Boolean).join(" ") || "-"}</td>
+                        <td className="font-medium">{[p.firstName, p.lastName].filter(Boolean).join(" ") || "-"}</td>
                         <td>{p.email}</td><td>{company ?? "-"}</td><td>{p.title ?? "-"}</td><td><StageBadge value={p.stage} /></td>
                       </tr>
                     ))}
@@ -145,7 +145,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
             <CardHeader><CardTitle>Campaigns</CardTitle></CardHeader>
             <CardContent className="flex flex-col gap-3">
               {campaigns.map((c) => (
-                <Link key={c.id} href={`/ops/campaigns/${c.id}`} className="flex items-center justify-between text-sm hover:underline">{c.name}<StageBadge value={c.status} /></Link>
+                <Link key={c.id} href={`/ops/campaigns/${c.id}`} className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium underline-offset-4 hover:underline">{c.name}<StageBadge value={c.status} /></Link>
               ))}
               <form action={createCampaign} className="flex flex-col gap-2 border-t pt-3">
                 <input type="hidden" name="clientId" value={client.id} />
@@ -218,7 +218,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
           <Card>
             <CardHeader>
               <CardTitle>Client portal access</CardTitle>
-              <CardDescription>Send them a link on WhatsApp. They choose a password, fill in the guided setup, then see their campaigns and interested leads. Their answers land in Offer &amp; targeting.</CardDescription>
+              <CardDescription>Send them a link on WhatsApp. They choose a password, fill in the guided setup, then see their campaigns and opportunities. Their answers land in Offer &amp; targeting.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm">
               <p>

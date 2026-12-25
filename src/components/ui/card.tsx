@@ -2,13 +2,13 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 export function Card({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card" className={cn("rounded-xl border bg-card text-card-foreground shadow-sm", className)} {...props} />;
+  return <div data-slot="card" className={cn("min-w-0 rounded-xl border bg-card text-card-foreground", className)} {...props} />;
 }
 export function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   return <div className={cn("flex flex-col gap-1.5 p-5", className)} {...props} />;
 }
 export function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("font-semibold leading-none", className)} {...props} />;
+  return <div className={cn("text-lg font-bold leading-tight", className)} {...props} />;
 }
 export function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return <div className={cn("text-sm text-muted-foreground", className)} {...props} />;

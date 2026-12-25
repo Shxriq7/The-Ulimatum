@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { StageBadge } from "@/components/stage-badge";
 import { PortalShell } from "./shell";
 
-export const metadata: Metadata = { title: "Your leads" };
+export const metadata: Metadata = { title: "Your opportunities" };
 
 export default async function PortalPage() {
   const { clientId, workspaceId } = await requireClientUser();
@@ -29,15 +29,15 @@ export default async function PortalPage() {
     d.select({ n: count() }).from(schema.messages).where(and(mine(schema.messages), eq(schema.messages.direction, "outbound"), eq(schema.messages.status, "sent"))),
     d.select({ n: count() }).from(schema.messages).where(and(mine(schema.messages), eq(schema.messages.direction, "inbound"))),
   ]);
-  // New clients go straight to setup. If we already run campaigns for them, don't lock them out of their leads.
+  // New clients go straight to setup. If we already run campaigns for them, don't lock them out of their opportunities.
   if (!client?.completedAt && campaigns.length === 0) redirect("/portal/setup");
 
   const sentCount = sent[0].n;
-  const title = opps.length === 0 ? (sentCount ? "No leads yet, emails are going out" : "We have what we need") : opps.length === 1 ? "1 person wants to talk" : `${opps.length} people want to talk`;
+  const title = opps.length === 0 ? (sentCount ? "No yes yet. We're still asking." : "We have what we need") : opps.length === 1 ? "1 person wants to talk" : `${opps.length} people want to talk`;
 
   return (
     <PortalShell
-      active="leads"
+      active="opportunities"
       hero={
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
@@ -68,7 +68,7 @@ export default async function PortalPage() {
                   <h2 className="text-xl font-bold tracking-tight break-words">{[p.firstName, p.lastName].filter(Boolean).join(" ") || p.email}</h2>
                   <p className="text-base text-muted-foreground">{[p.title, company].filter(Boolean).join(", ")}</p>
                 </div>
-                <StageBadge value={o.stage} className="text-sm first-letter:uppercase" />
+                <StageBadge value={o.stage} className="text-sm" />
               </div>
               {reply && <blockquote className="rounded-lg bg-muted p-4 text-base break-words whitespace-pre-wrap">{reply.length > 800 ? `${reply.slice(0, 800)}…` : reply}</blockquote>}
               {o.qualificationNotes && <p className="text-base"><span className="font-semibold">Why it&apos;s a good fit:</span> {o.qualificationNotes}</p>}
@@ -96,7 +96,7 @@ export default async function PortalPage() {
         <section className="flex flex-col gap-2">
           <h2 className="text-xl font-bold tracking-tight">Campaigns</h2>
           <ul className="divide-y border-y">
-            {campaigns.map((c) => <li key={c.id} className="flex items-center justify-between gap-3 py-3 text-base"><span className="min-w-0 break-words">{c.name}</span><StageBadge value={c.status} className="text-sm first-letter:uppercase" /></li>)}
+            {campaigns.map((c) => <li key={c.id} className="flex items-center justify-between gap-3 py-3 text-base"><span className="min-w-0 break-words">{c.name}</span><StageBadge value={c.status} className="text-sm" /></li>)}
           </ul>
         </section>
       )}

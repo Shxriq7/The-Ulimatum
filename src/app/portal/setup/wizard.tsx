@@ -87,7 +87,7 @@ export function SetupWizard({ initial, resumeAt }: { initial: Profile; resumeAt:
                     type="button" disabled={n > reached} aria-current={n === i ? "step" : undefined} onClick={() => { a.commit(); go(n); }}
                     className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-base font-medium outline-none focus-visible:ring-2 focus-visible:ring-white", n === i ? "bg-white text-deep" : "text-white enabled:hover:bg-white/10 disabled:text-white/60")}
                   >
-                    <span className="grid size-5 place-items-center">{done ? <Check className="size-4" strokeWidth={3} /> : <span className={cn("size-2 rounded-full", n === i ? "bg-stamp" : "bg-white/50")} />}</span>
+                    <span className="grid size-5 place-items-center">{done ? <Check className="size-4" strokeWidth={3} /> : <span className={cn("size-2 rounded-full", n === i ? "bg-primary" : "bg-white/50")} />}</span>
                     {label}
                   </button>
                 </li>
