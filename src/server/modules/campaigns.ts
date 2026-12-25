@@ -6,8 +6,9 @@ import { config } from "@/lib/env";
 import { fetchSiteText } from "@/server/integrations/web/site-text";
 import { assertUnderCap, recordUsage, SpendCapReached } from "./ai-usage";
 
-class PrepBlocked extends Error {}
 import { logEvent } from "./events";
+
+class PrepBlocked extends Error {}
 
 const d = () => db();
 

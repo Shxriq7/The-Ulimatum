@@ -291,3 +291,24 @@ export const aiUsage = pgTable(
   },
   (t) => [index("ai_usage_client_month_idx").on(t.clientId, t.createdAt)],
 );
+
+/**
+ * Access keys for outside helpers (a Claude chat per client) to read and write ONE client's data
+ * through /api/agent/v1. Only a SHA-256 hash is stored; the key is shown once.
+ */
+export const agentKeys = pgTable(
+  "agent_keys",
+  {
+    id: id(),
+    workspaceId: ws(),
+    clientId: client(),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    prefix: text("prefix").notNull(),
+    createdBy: uuid("created_by"),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("agent_keys_hash_uq").on(t.tokenHash), index("agent_keys_client_idx").on(t.clientId)],
+);

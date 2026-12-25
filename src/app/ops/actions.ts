@@ -395,3 +395,25 @@ export async function resolveUncertain(form: FormData) {
   }
   revalidatePath("/ops");
 }
+
+export async function createAgentKeyAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { workspaceId, user } = await requireOperator();
+    const clientId = String(form.get("clientId"));
+    await assertClientInWorkspace(clientId, workspaceId);
+    const name = str(form.get("name")) ?? "Claude chat";
+    const { createAgentKey } = await import("@/server/modules/agent");
+    const token = await createAgentKey(workspaceId, clientId, name, user.id);
+    revalidatePath(`/ops/clients/${clientId}`);
+    return { ok: true, message: `Copy this key now, it is shown only once: ${token}` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function revokeAgentKeyAction(form: FormData) {
+  const { workspaceId } = await requireOperator();
+  const { revokeAgentKey } = await import("@/server/modules/agent");
+  await revokeAgentKey(workspaceId, String(form.get("keyId")));
+  revalidatePath(`/ops/clients/${String(form.get("clientId"))}`);
+}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import { requireOperator } from "@/server/auth/session";
 import { monthSpendUsd } from "@/server/modules/ai-usage";
 import { db, schema } from "@/server/db";
@@ -14,7 +14,7 @@ import { Label, Hint } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { StageBadge } from "@/components/stage-badge";
-import { updateClient, importProspectsAction, inviteClientUser, createCampaign, updateMailbox } from "../../actions";
+import { updateClient, importProspectsAction, inviteClientUser, createCampaign, updateMailbox, createAgentKeyAction, revokeAgentKeyAction } from "../../actions";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -36,6 +36,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
     d.select({ email: schema.profiles.email }).from(schema.clientUsers).innerJoin(schema.profiles, eq(schema.profiles.id, schema.clientUsers.userId)).where(eq(schema.clientUsers.clientId, id)),
     d.select().from(schema.invites).where(eq(schema.invites.clientId, id)),
   ]);
+  const agentKeys = await d.select().from(schema.agentKeys).where(and(eq(schema.agentKeys.clientId, id), isNull(schema.agentKeys.revokedAt)));
   const total = stageCounts.reduce((a, b) => a + b.n, 0);
   const aiSpent = await monthSpendUsd(client.id);
   const googleReady = (() => { try { config.google(); return true; } catch { return false; } })();
@@ -172,6 +173,30 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
                 <p className="text-sm text-muted-foreground">Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel to connect mailboxes.</p>
               )}
               <p className="text-xs text-muted-foreground">Have the mailbox owner sign in on the Google screen. We never see the password, and they can revoke access any time.</p>
+            </CardContent>
+          </Card>
+
+          {/* Chat connection */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Chat connection</CardTitle>
+              <CardDescription>
+                A key lets this client&apos;s Claude chat read targeting, prospects and replies, and write back research, drafts and reply labels for this client only. It can&apos;t send anything: you still approve and launch.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3 text-sm">
+              {agentKeys.map((k) => (
+                <div key={k.id} className="flex items-center justify-between gap-2">
+                  <span>{k.name} <span className="font-mono text-xs text-muted-foreground">{k.prefix}…</span>{k.lastUsedAt && <span className="text-xs text-muted-foreground"> · used {k.lastUsedAt.toISOString().slice(0, 16).replace("T", " ")}</span>}</span>
+                  <form action={revokeAgentKeyAction}><input type="hidden" name="keyId" value={k.id} /><input type="hidden" name="clientId" value={client.id} /><Button size="sm" variant="ghost">Revoke</Button></form>
+                </div>
+              ))}
+              <ActionForm action={createAgentKeyAction}>
+                <input type="hidden" name="clientId" value={client.id} />
+                <Input name="name" placeholder="e.g. Claude chat for this client" />
+                <div><SubmitButton size="sm" variant="secondary">Create key</SubmitButton></div>
+              </ActionForm>
+              <a className="text-xs underline" href={`/ops/clients/${client.id}/export`}>Download prospects that need emails (CSV, for when the chat can&apos;t connect)</a>
             </CardContent>
           </Card>
 

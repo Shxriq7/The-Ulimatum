@@ -20,7 +20,7 @@ export function ActionForm({
   return (
     <form action={formAction} className={cn("flex flex-col gap-3", className)}>
       {children}
-      {state.message && <p className={cn("text-sm", state.ok ? "text-emerald-600" : "text-destructive")}>{state.message}</p>}
+      {state.message && <p className={cn("text-sm break-words", state.ok ? "text-emerald-600" : "text-destructive")}>{state.message}</p>}
     </form>
   );
 }
