@@ -15,6 +15,20 @@
       "when": 1797172061045,
       "tag": "20261213142741_rls_and_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798194574257,
+      "tag": "20261225102934_v1_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798194574890,
+      "tag": "20261225102934_invites_rls",
+      "breakpoints": true
     }
   ]
 }

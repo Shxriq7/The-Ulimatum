@@ -1,4 +1,4 @@
-import { pgTable, text, uuid, uniqueIndex, index, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, uuid, uniqueIndex, index, jsonb, timestamp } from "drizzle-orm/pg-core";
 import { id, timestamps } from "./_shared";
 import { clientStatus, memberRole } from "./enums";
 
@@ -77,4 +77,23 @@ export const clientUsers = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex("client_users_client_user_uq").on(t.clientId, t.userId)],
+);
+
+/**
+ * Pending access. Sign-up is closed: only OWNER_EMAIL or an invited email can create an account.
+ * client_id NULL = operator invite (agency staff); set = customer-portal invite.
+ */
+export const invites = pgTable(
+  "invites",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: memberRole("role").notNull().default("operator"),
+    invitedBy: uuid("invited_by"),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("invites_email_idx").on(t.email)],
 );

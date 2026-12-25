@@ -2,7 +2,7 @@ import "server-only";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
-import { env } from "@/lib/env";
+import { config } from "@/lib/env";
 
 /**
  * Server-side DB handle. Connects as the Postgres role in DATABASE_URL, which BYPASSES RLS.
@@ -15,7 +15,7 @@ const globalForDb = globalThis as unknown as { db?: DB };
 export function db(): DB {
   if (!globalForDb.db) {
     // prepare:false is required for Supabase's transaction pooler (port 6543).
-    const client = postgres(env().DATABASE_URL, { prepare: false, max: 5 });
+    const client = postgres(config.databaseUrl(), { prepare: false, max: 5 });
     globalForDb.db = drizzle(client, { schema, casing: "snake_case" });
   }
   return globalForDb.db;

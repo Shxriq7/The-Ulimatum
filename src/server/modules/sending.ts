@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, gte, sql, count } from "drizzle-orm";
 import { db, schema } from "@/server/db";
-import { env } from "@/lib/env";
+import { config } from "@/lib/env";
 import { gmailFor, sendEmail } from "@/server/integrations/gmail/client";
 import { isSuppressed } from "./suppression";
 import { isInSendWindow, addDays } from "./schedule";
@@ -66,7 +66,7 @@ export async function sendNextStep(enrollmentId: string): Promise<SendResult> {
     return { status: "skipped", reason: `already ${draft.status}` };
   if (draft.status !== "approved") return { status: "deferred", reason: "draft not approved" };
 
-  if (env().SENDING_ENABLED !== "true") {
+  if (!config.sendingEnabled()) {
     await logEvent({ workspaceId: e.workspaceId, clientId: e.clientId, entityType: "message", entityId: draft.id, type: "send.dry_run" });
     return { status: "deferred", reason: "SENDING_ENABLED is false (dry run)" };
   }
@@ -94,7 +94,7 @@ export async function sendNextStep(enrollmentId: string): Promise<SendResult> {
         fromName: mailbox.displayName ?? undefined,
         to: prospect.email,
         subject: draft.subject ?? step.subjectTemplate ?? "",
-        text: draft.bodyText ?? "",
+        text: withSignature(draft.bodyText ?? "", mailbox.signatureHtml),
         html: draft.bodyHtml ?? undefined,
         inReplyTo: previous?.rfcMessageId ?? undefined,
       },
@@ -129,4 +129,9 @@ export async function sendNextStep(enrollmentId: string): Promise<SendResult> {
     await logEvent({ workspaceId: e.workspaceId, clientId: e.clientId, entityType: "message", entityId: draft.id, type: "email.uncertain", payload: { error } });
     return { status: "uncertain", messageId: draft.id, error };
   }
+}
+
+/** Signature is stored as plain text on the mailbox and appended at send time (never by the AI). */
+export function withSignature(body: string, signature?: string | null) {
+  return signature?.trim() ? `${body.trimEnd()}\n\n${signature.trim()}` : body;
 }

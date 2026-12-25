@@ -6,7 +6,12 @@ import { supabaseServer } from "./supabase-server";
 
 /** Returns the signed-in Supabase user or null. Uses getUser() (verifies the JWT), never getSession(). */
 export async function currentUser() {
-  const supabase = await supabaseServer();
+  let supabase;
+  try {
+    supabase = await supabaseServer();
+  } catch {
+    redirect("/setup"); // Supabase not configured yet
+  }
   const { data } = await supabase.auth.getUser();
   return data.user ?? null;
 }
@@ -24,6 +29,15 @@ export async function requireOperator() {
     .where(eq(schema.workspaceMembers.userId, user.id))
     .limit(1);
   if (!membership) redirect("/portal");
+  return { user, workspaceId: membership.workspaceId, role: membership.role };
+}
+
+/** Same as requireOperator but returns null instead of redirecting (for route handlers). */
+export async function operatorOrNull() {
+  const user = await currentUser();
+  if (!user) return null;
+  const [membership] = await db().select().from(schema.workspaceMembers).where(eq(schema.workspaceMembers.userId, user.id)).limit(1);
+  if (!membership) return null;
   return { user, workspaceId: membership.workspaceId, role: membership.role };
 }
 

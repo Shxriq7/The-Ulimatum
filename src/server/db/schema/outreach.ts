@@ -84,6 +84,8 @@ export const prospects = pgTable(
       sources?: { url: string; note?: string }[];
       researchedAt?: string;
       model?: string;
+      fitScore?: number;
+      fitReason?: string;
     }>(),
     emailVerified: boolean("email_verified").notNull().default(false),
     source: text("source"),
@@ -103,6 +105,10 @@ export const campaigns = pgTable(
     clientId: client(),
     name: text("name").notNull(),
     status: campaignStatus("status").notNull().default("draft"),
+    /** Angle + instructions for the AI writer (what to pitch, what to avoid, CTA). */
+    brief: text("brief"),
+    /** Default sending mailbox for new enrollments. */
+    mailboxId: uuid("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
     /** Who approved, and when. Sending is blocked until set. */
     approvedBy: uuid("approved_by"),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
@@ -147,6 +153,9 @@ export const enrollments = pgTable(
     nextSendAt: timestamp("next_send_at", { withTimezone: true }),
     gmailThreadId: text("gmail_thread_id"),
     stoppedReason: text("stopped_reason"),
+    /** AI prep state: pending → researching → drafted | error */
+    prepStatus: text("prep_status").notNull().default("pending"),
+    prepError: text("prep_error"),
     ...timestamps,
   },
   (t) => [

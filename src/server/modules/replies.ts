@@ -114,3 +114,32 @@ export async function applyClassification(messageId: string, c: ReplyClassificat
   }
   return null;
 }
+
+/**
+ * Operator replies to a prospect from the console, in the same Gmail thread.
+ * Manual replies are allowed even when SENDING_ENABLED is false: a human wrote and clicked send.
+ */
+export async function sendManualReply(workspaceId: string, inboundMessageId: string, body: string, userId: string) {
+  const { gmailFor, sendEmail } = await import("@/server/integrations/gmail/client");
+  const { withSignature } = await import("./sending");
+  const d = db();
+  const inbound = await d.query.messages.findFirst({
+    where: and(eq(schema.messages.id, inboundMessageId), eq(schema.messages.workspaceId, workspaceId)),
+  });
+  if (!inbound?.mailboxId || !inbound.fromEmail) throw new Error("Reply target not found");
+  const mailbox = await d.query.mailboxes.findFirst({ where: eq(schema.mailboxes.id, inbound.mailboxId) });
+  if (!mailbox?.encryptedRefreshToken) throw new Error("Mailbox is not connected");
+
+  const subject = inbound.subject?.toLowerCase().startsWith("re:") ? inbound.subject : `Re: ${inbound.subject ?? ""}`;
+  const result = await sendEmail(
+    gmailFor(mailbox.encryptedRefreshToken),
+    { from: mailbox.email, fromName: mailbox.displayName ?? undefined, to: inbound.fromEmail, subject, text: withSignature(body, mailbox.signatureHtml), inReplyTo: inbound.rfcMessageId ?? undefined },
+    inbound.gmailThreadId ?? undefined,
+  );
+  await d.insert(schema.messages).values({
+    workspaceId, clientId: inbound.clientId, enrollmentId: inbound.enrollmentId, prospectId: inbound.prospectId, mailboxId: mailbox.id,
+    direction: "outbound", status: "sent", fromEmail: mailbox.email, toEmail: inbound.fromEmail, subject, bodyText: body, sentAt: new Date(),
+    ...result,
+  });
+  await logEvent({ workspaceId, clientId: inbound.clientId, entityType: "message", entityId: inbound.id, type: "reply.sent_manual", actor: userId });
+}

@@ -1,13 +1,13 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { env } from "./env";
+import { config } from "./env";
 
 /**
  * AES-256-GCM for secrets at rest (OAuth refresh tokens).
  * Format: v1.<iv b64>.<tag b64>.<ciphertext b64> — the version prefix lets us rotate keys later.
  */
 function key(): Buffer {
-  const k = Buffer.from(env().ENCRYPTION_KEY, "base64");
+  const k = Buffer.from(config.encryptionKey(), "base64");
   if (k.length !== 32) throw new Error("ENCRYPTION_KEY must be 32 bytes, base64-encoded");
   return k;
 }
