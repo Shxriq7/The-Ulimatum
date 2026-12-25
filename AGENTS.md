@@ -15,3 +15,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Project rules (THE ULTIMATUM)
+
+Read `docs/ARCHITECTURE.md` first. Non-negotiables:
+- Multi-tenant: every tenant table has `workspace_id`; every Drizzle query in app code filters by it (Drizzle bypasses RLS).
+- Schema changes: edit `src/server/db/schema/*`, run `pnpm db:generate`, commit the SQL in `supabase/migrations/`. Hand-written SQL (RLS, triggers) goes in a `--custom` migration.
+- Business logic lives in `src/server/modules/` (no Next.js imports there). Inngest functions and routes stay thin.
+- Never auto-retry an email send. Failed or unknown sends become `uncertain` for a human.
+- Run `pnpm typecheck && pnpm lint && pnpm test` before committing.

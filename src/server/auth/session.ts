@@ -1,0 +1,51 @@
+import "server-only";
+import { and, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { db, schema } from "@/server/db";
+import { supabaseServer } from "./supabase-server";
+
+/** Returns the signed-in Supabase user or null. Uses getUser() (verifies the JWT), never getSession(). */
+export async function currentUser() {
+  const supabase = await supabaseServer();
+  const { data } = await supabase.auth.getUser();
+  return data.user ?? null;
+}
+
+/**
+ * Gate for the internal ops console. Returns the user's workspace membership.
+ * Every operator query should be scoped with the returned workspaceId.
+ */
+export async function requireOperator() {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const [membership] = await db()
+    .select()
+    .from(schema.workspaceMembers)
+    .where(eq(schema.workspaceMembers.userId, user.id))
+    .limit(1);
+  if (!membership) redirect("/portal");
+  return { user, workspaceId: membership.workspaceId, role: membership.role };
+}
+
+/** Gate for the customer portal. */
+export async function requireClientUser() {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const [link] = await db()
+    .select()
+    .from(schema.clientUsers)
+    .where(eq(schema.clientUsers.userId, user.id))
+    .limit(1);
+  if (!link) redirect("/login?error=no_access");
+  return { user, clientId: link.clientId, workspaceId: link.workspaceId };
+}
+
+/** Throws unless `clientId` belongs to `workspaceId`. Call before acting on a client id from user input. */
+export async function assertClientInWorkspace(clientId: string, workspaceId: string) {
+  const [row] = await db()
+    .select({ id: schema.clients.id })
+    .from(schema.clients)
+    .where(and(eq(schema.clients.id, clientId), eq(schema.clients.workspaceId, workspaceId)))
+    .limit(1);
+  if (!row) throw new Error("Client not found in workspace");
+}
