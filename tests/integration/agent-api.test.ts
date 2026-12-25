@@ -2,6 +2,7 @@
 import { describe, expect, it, beforeAll } from "vitest";
 import { randomBytes, randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
+import { sql } from "drizzle-orm";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -82,5 +83,58 @@ describe.skipIf(!url)("agent api (db)", () => {
     const [k] = await d.select().from(schema.agentKeys).where(eq(schema.agentKeys.clientId, mine.id));
     await revokeAgentKey(ws.id, k.id);
     expect((await call("GET", ["context"])).status).toBe(401);
+  });
+
+  it("dry run walks the whole sequence with no mailbox, then resets cleanly for go-live", async () => {
+    const { db, schema } = await import("@/server/db");
+    const { importProspects } = await import("@/server/modules/prospects");
+    const { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDrafts, launchCampaign, resetDryRun } = await import("@/server/modules/campaigns");
+    const { sendNextStep } = await import("@/server/modules/sending");
+    const { suppress } = await import("@/server/modules/suppression");
+    const { createAgentKey, agentProspectsNeedingDrafts, authenticateAgent } = await import("@/server/modules/agent");
+    const { eq } = await import("drizzle-orm");
+    process.env.SENDING_ENABLED = "false";
+    const d = db();
+    const tag = randomUUID().slice(0, 8);
+    const [ws] = await d.insert(schema.workspaces).values({ name: "D", slug: `d-${tag}` }).returning();
+    const [cl] = await d.insert(schema.clients).values({ workspaceId: ws.id, name: "Dry" }).returning();
+    const [camp] = await d.insert(schema.campaigns).values({ workspaceId: ws.id, clientId: cl.id, name: "Dry" }).returning();
+    await d.insert(schema.sequenceSteps).values([1, 2].map((n) => ({ workspaceId: ws.id, campaignId: camp.id, stepNumber: n, delayDays: n === 1 ? 0 : 3 })));
+    await importProspects(ws.id, cl.id, `email,subject1,body1,body2\nok-${tag}@a.ae,hi,one,two\nno-${tag}@blocked.ae,hi,one,two`);
+    await enrollProspects(ws.id, camp.id);
+
+    // "Never contact" added after import: the chat is never handed that prospect.
+    await suppress({ workspaceId: ws.id, clientId: cl.id, domain: "blocked.ae", reason: "existing_customer" });
+    const scope = await authenticateAgent(`Bearer ${await createAgentKey(ws.id, cl.id, "c", ws.id)}`);
+    const handed = await agentProspectsNeedingDrafts(scope!);
+    expect(handed.map((h) => h.prospect.email)).toEqual([`ok-${tag}@a.ae`]);
+
+    // Stuck "researching" jobs come back after 15 minutes.
+    const [okE] = await d.select().from(schema.enrollments).where(eq(schema.enrollments.campaignId, camp.id));
+    await d.update(schema.enrollments).set({ prepStatus: "researching" }).where(eq(schema.enrollments.campaignId, camp.id));
+    expect(await enrollmentsNeedingPrep(camp.id)).toHaveLength(0);
+    await d.execute(sql`update enrollments set updated_at = now() - interval '20 minutes' where campaign_id = ${camp.id}`);
+    expect((await enrollmentsNeedingPrep(camp.id)).length).toBeGreaterThan(0);
+
+    for (const t of await enrollmentsNeedingPrep(camp.id)) await prepEnrollment(t.id);
+    await approveAllDrafts(ws.id, camp.id);
+    expect(await launchCampaign(ws.id, camp.id, ws.id)).toBe(1); // no mailbox needed in dry run
+
+    const active = (await d.select().from(schema.enrollments).where(eq(schema.enrollments.campaignId, camp.id))).find((e) => e.status === "active")!;
+    expect((await sendNextStep(active.id)).status).toBe("simulated");
+    await d.update(schema.enrollments).set({ nextSendAt: new Date() }).where(eq(schema.enrollments.id, active.id));
+    expect((await sendNextStep(active.id)).status).toBe("simulated");
+    const after = await d.query.enrollments.findFirst({ where: eq(schema.enrollments.id, active.id) });
+    expect(after).toMatchObject({ status: "completed", currentStep: 2 });
+    const pr = await d.query.prospects.findFirst({ where: eq(schema.prospects.id, active.prospectId) });
+    expect(pr?.stage).toBe("prospect"); // nobody was actually contacted
+
+    // Going live without a reset is refused mid-sequence; reset puts everything back.
+    const r = await resetDryRun(ws.id, camp.id);
+    expect(r).toEqual({ emails: 2, prospects: 1 });
+    const msgs = await d.select().from(schema.messages).where(eq(schema.messages.enrollmentId, active.id));
+    expect(msgs.every((m) => m.status === "approved")).toBe(true);
+    expect((await d.query.enrollments.findFirst({ where: eq(schema.enrollments.id, active.id) }))).toMatchObject({ status: "pending", currentStep: 0 });
+    expect(okE).toBeTruthy();
   });
 });
