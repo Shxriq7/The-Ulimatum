@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { StageBadge } from "@/components/stage-badge";
 import {
-  updateCampaign, addStep, removeLastStep, enrollAll, generateDrafts, approveAll, launch, pause, saveDraft, regenerateDraft, removeEnrollment,
+  updateCampaign, addStep, removeLastStep, enrollAll, generateDrafts, approveAll, launch, pause, resetDryRunAction, saveDraft, regenerateDraft, removeEnrollment,
 } from "../../actions";
 
 export const metadata: Metadata = { title: "Campaign" };
@@ -60,9 +60,12 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link href={`/ops/clients/${c.clientId}`} className="text-sm text-muted-foreground">← {client?.name}</Link>
-          <h1 className="flex items-center gap-3 text-2xl font-semibold">{c.name} <StageBadge value={c.status} /></h1>
+          <h1 className="flex items-center gap-3 text-2xl font-semibold">{c.name} <StageBadge value={c.status} />{!config.sendingEnabled() && <StageBadge value="dry run" />}</h1>
         </div>
         <div className="flex gap-2">
+          {(msgs.simulated ?? 0) > 0 && (
+            <ActionForm action={resetDryRunAction}><input type="hidden" name="campaignId" value={c.id} /><SubmitButton variant="outline">Reset dry run</SubmitButton></ActionForm>
+          )}
           {c.status === "active" ? (
             <form action={pause}><input type="hidden" name="campaignId" value={c.id} /><Button variant="outline">Pause</Button></form>
           ) : (
@@ -79,7 +82,7 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
         <Step n={1} title="Enrolled" value={enrolled} />
         <Step n={2} title="Drafted" value={prep.drafted ?? 0} sub={prep.researching ? `${prep.researching} in progress` : prep.error ? `${prep.error} failed` : undefined} />
         <Step n={3} title="Approved" value={msgs.approved ?? 0} sub={msgs.draft ? `${msgs.draft} to review` : undefined} />
-        <Step n={4} title="Sent" value={msgs.sent ?? 0} />
+        <Step n={4} title="Sent" value={msgs.sent ?? 0} sub={msgs.simulated ? `${msgs.simulated} simulated (dry run)` : undefined} />
         <Step n={5} title="Needs check" value={msgs.uncertain ?? 0} />
       </div>
 

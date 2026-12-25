@@ -3,6 +3,7 @@ import { cron } from "inngest";
 import { inngest, sendStepDue } from "../client";
 import { db, schema } from "@/server/db";
 import { sendNextStep } from "@/server/modules/sending";
+import { config } from "@/lib/env";
 
 /**
  * Every 10 min, Dubai business hours, Mon-Fri (keeps us well inside Inngest free tier: 50k executions/mo).
@@ -26,12 +27,14 @@ export const dispatchDueSends = inngest.createFunction(
     const perMailbox = new Map<string, number>();
     const events = due
       .filter((r) => {
-        if (!r.mailboxId) return false;
-        const n = perMailbox.get(r.mailboxId) ?? 0;
-        perMailbox.set(r.mailboxId, n + 1);
-        return n < 3;
+        // No mailbox only makes sense in a dry run; those share one pacing lane.
+        if (!r.mailboxId && config.sendingEnabled()) return false;
+        const lane = r.mailboxId ?? "dry-run";
+        const n = perMailbox.get(lane) ?? 0;
+        perMailbox.set(lane, n + 1);
+        return n < (r.mailboxId ? 3 : 25);
       })
-      .map((r) => sendStepDue.create({ enrollmentId: r.id, mailboxId: r.mailboxId! }, { id: `send-${r.id}-${r.step + 1}` }));
+      .map((r) => sendStepDue.create({ enrollmentId: r.id, mailboxId: r.mailboxId ?? "dry-run" }, { id: `send-${r.id}-${r.step + 1}` }));
     if (events.length) await step.sendEvent("fan-out", events);
     return { dispatched: events.length };
   },
