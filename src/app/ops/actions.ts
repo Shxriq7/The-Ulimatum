@@ -7,7 +7,7 @@ import { config } from "@/lib/env";
 import { requireOperator, assertClientInWorkspace } from "@/server/auth/session";
 import { db, schema } from "@/server/db";
 import { importProspects } from "@/server/modules/prospects";
-import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDrafts, launchCampaign, pauseCampaign, getCampaign } from "@/server/modules/campaigns";
+import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDrafts, launchCampaign, pauseCampaign, getCampaign, resetDryRun } from "@/server/modules/campaigns";
 import { queuePrep } from "@/server/jobs/dispatch";
 import { sendManualReply } from "@/server/modules/replies";
 import { suppress } from "@/server/modules/suppression";
@@ -341,7 +341,24 @@ export async function launch(_: ActionState, form: FormData): Promise<ActionStat
     const id = String(form.get("campaignId"));
     const n = await launchCampaign(workspaceId, id, user.id);
     revalidatePath(`/ops/campaigns/${id}`);
-    return { ok: true, message: `Campaign live. ${n} prospects queued. Sends go out inside the mailbox's window and under its daily cap.` };
+    return {
+      ok: true,
+      message: config.sendingEnabled()
+        ? `Campaign live. ${n} prospects queued. Sends go out inside the mailbox's window and under its daily cap.`
+        : `Dry run started for ${n} prospects. Nothing is emailed: each step is marked "simulated" on schedule. Reset the dry run before going live.`,
+    };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function resetDryRunAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { workspaceId } = await requireOperator();
+    const id = String(form.get("campaignId"));
+    const r = await resetDryRun(workspaceId, id);
+    revalidatePath(`/ops/campaigns/${id}`);
+    return { ok: true, message: `Reset ${r.emails} simulated emails for ${r.prospects} prospects. The campaign is paused: launch again to start from step 1.` };
   } catch (e) {
     return fail(e);
   }

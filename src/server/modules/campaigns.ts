@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 import { researchAndDraft } from "@/server/integrations/ai/draft";
 import { config } from "@/lib/env";
@@ -49,8 +49,16 @@ export async function enrollmentsNeedingPrep(campaignId: string, limit = 500) {
   return d()
     .select({ id: schema.enrollments.id })
     .from(schema.enrollments)
-    .where(and(eq(schema.enrollments.campaignId, campaignId), inArray(schema.enrollments.prepStatus, ["pending", "error"])))
+    .where(and(eq(schema.enrollments.campaignId, campaignId), needsPrep()))
     .limit(limit);
+}
+
+/** Pending, failed, or stuck "researching" for 15+ minutes (a job died mid-way). */
+export function needsPrep() {
+  return or(
+    inArray(schema.enrollments.prepStatus, ["pending", "error"]),
+    and(eq(schema.enrollments.prepStatus, "researching"), lt(schema.enrollments.updatedAt, new Date(Date.now() - 15 * 60_000))),
+  )!;
 }
 
 /**
@@ -162,13 +170,16 @@ export async function launchCampaign(workspaceId: string, campaignId: string, us
     const mb = await d().query.mailboxes.findFirst({
       where: and(eq(schema.mailboxes.clientId, c.clientId), inArray(schema.mailboxes.status, ["active", "warming"])),
     });
-    if (!mb) throw new Error("Connect a sending mailbox for this client first.");
-    mailboxId = mb.id;
+    // Dry run (SENDING_ENABLED=false) can walk the whole sequence without a mailbox.
+    if (!mb && config.sendingEnabled()) throw new Error("Connect a sending mailbox for this client first.");
+    mailboxId = mb?.id ?? null;
   }
   await d().update(schema.campaigns).set({ status: "active", approvedAt: new Date(), approvedBy: userId, mailboxId }).where(eq(schema.campaigns.id, c.id));
-  await d().update(schema.enrollments).set({ mailboxId }).where(and(eq(schema.enrollments.campaignId, c.id), isNull(schema.enrollments.mailboxId)));
-  const campaignEnrollments = d().select({ id: schema.enrollments.id }).from(schema.enrollments).where(eq(schema.enrollments.campaignId, c.id));
-  await d().update(schema.messages).set({ mailboxId }).where(and(inArray(schema.messages.enrollmentId, campaignEnrollments), isNull(schema.messages.mailboxId)));
+  if (mailboxId) {
+    await d().update(schema.enrollments).set({ mailboxId }).where(and(eq(schema.enrollments.campaignId, c.id), isNull(schema.enrollments.mailboxId)));
+    const campaignEnrollments = d().select({ id: schema.enrollments.id }).from(schema.enrollments).where(eq(schema.enrollments.campaignId, c.id));
+    await d().update(schema.messages).set({ mailboxId }).where(and(inArray(schema.messages.enrollmentId, campaignEnrollments), isNull(schema.messages.mailboxId)));
+  }
 
   const ready = await d()
     .select({ id: schema.enrollments.id })
@@ -188,4 +199,28 @@ export async function launchCampaign(workspaceId: string, campaignId: string, us
 export async function pauseCampaign(workspaceId: string, campaignId: string) {
   const c = await getCampaign(workspaceId, campaignId);
   await d().update(schema.campaigns).set({ status: "paused" }).where(eq(schema.campaigns.id, c.id));
+}
+
+/**
+ * Undo a dry run before going live: simulated emails go back to approved, prospects back to the start,
+ * campaign paused so the next "Launch" sends for real from step 1. Replied/stopped enrollments are left alone.
+ */
+export async function resetDryRun(workspaceId: string, campaignId: string) {
+  const c = await getCampaign(workspaceId, campaignId);
+  const ids = d().select({ id: schema.enrollments.id }).from(schema.enrollments).where(eq(schema.enrollments.campaignId, c.id));
+  const reset = await d()
+    .update(schema.messages)
+    .set({ status: "approved" })
+    .where(and(inArray(schema.messages.enrollmentId, ids), eq(schema.messages.status, "simulated")))
+    .returning({ enrollmentId: schema.messages.enrollmentId });
+  const touched = [...new Set(reset.map((r) => r.enrollmentId).filter((x): x is string => Boolean(x)))];
+  if (touched.length) {
+    await d()
+      .update(schema.enrollments)
+      .set({ status: "pending", currentStep: 0, nextSendAt: null })
+      .where(and(inArray(schema.enrollments.id, touched), inArray(schema.enrollments.status, ["active", "completed", "pending"])));
+  }
+  await d().update(schema.campaigns).set({ status: "paused" }).where(eq(schema.campaigns.id, c.id));
+  await logEvent({ workspaceId, clientId: c.clientId, entityType: "campaign", entityId: c.id, type: "campaign.dry_run_reset", payload: { emails: reset.length } });
+  return { emails: reset.length, prospects: touched.length };
 }

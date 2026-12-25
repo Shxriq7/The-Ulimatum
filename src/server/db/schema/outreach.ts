@@ -163,6 +163,7 @@ export const enrollments = pgTable(
   (t) => [
     uniqueIndex("enrollments_campaign_prospect_uq").on(t.campaignId, t.prospectId),
     index("enrollments_due_idx").on(t.status, t.nextSendAt),
+    index("enrollments_client_prep_idx").on(t.clientId, t.prepStatus),
   ],
 );
 
@@ -198,6 +199,8 @@ export const messages = pgTable(
     uniqueIndex("messages_gmail_id_uq").on(t.mailboxId, t.gmailMessageId),
     index("messages_thread_idx").on(t.gmailThreadId),
     index("messages_prospect_idx").on(t.prospectId),
+    index("messages_client_dir_idx").on(t.clientId, t.direction, t.receivedAt),
+    index("messages_enrollment_idx").on(t.enrollmentId),
   ],
 );
 
