@@ -60,6 +60,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-stamp: var(--stamp);
+  --color-deep: var(--deep);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -73,4 +75,30 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* Client-facing look (login, onboarding, portal). The ops console keeps the neutral theme above. */
+.brand {
+  --font-geist-sans: var(--font-brand);
+  --radius: 0.75rem;
+  --foreground: #11132b;
+  --card-foreground: #11132b;
+  --primary: #2436c7;
+  --primary-foreground: #ffffff;
+  --secondary: #eceffd;
+  --secondary-foreground: #17237f;
+  --muted: #f3f5fe;
+  --muted-foreground: #565a78;
+  --accent: #eceffd;
+  --accent-foreground: #17237f;
+  --destructive: #b3261e;
+  --border: #dcdff0;
+  --input: #a9aeca;
+  --ring: #2436c7;
+  --stamp: #ff5a36;
+  --deep: #17237f;
+  color-scheme: light;
+  font-family: var(--font-brand), ui-sans-serif, system-ui, sans-serif;
+  color: var(--foreground);
+  background: var(--background);
 }

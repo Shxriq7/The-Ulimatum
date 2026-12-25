@@ -5,7 +5,8 @@ research, drafting, and sorting replies. The app does everything else: sending o
 unsubscribes, bounces, and the client portal. **Nothing the chat writes is emailed until you approve and launch it in the console.**
 
 ## One-time setup per client (you, about 5 minutes)
-1. Ops → Clients → the client: fill in **Offer** and **ICP** (the chat writes from these).
+1. Ops → Clients → the client → **Client portal access**: invite them. They answer the guided setup and it lands in **Offer** and **ICP**
+   (the chat writes from these). Or fill those in yourself, and they can check them later.
 2. Import prospects (CSV), create a campaign, write the brief, click **Enroll all prospects**.
 3. Same client page → **Chat connection** → **Create key**. Copy the key (shown once).
 4. In the client's chat, paste the routine below together with the key. Keep the key in that chat only. Revoke it any time from the same card.
@@ -15,7 +16,8 @@ unsubscribes, bounces, and the client portal. **Nothing the chat writes is email
 > You run outreach for one client in THE ULTIMATUM. API base: `https://the-ultimatum-seven.vercel.app/api/agent/v1`.
 > Send `Authorization: Bearer <KEY>` on every call. Every run, do this in order:
 >
-> 1. `GET /context` and read the client's offer, ICP, campaign brief, steps and `rules`.
+> 1. `GET /context` and read the client's offer, ICP, campaign brief, steps, `doNotContact` and `rules`. Follow `offer.avoid`. If
+>    `client.setupComplete` is false and the offer looks thin, tell me what's missing before you write.
 > 2. `GET /prospects?limit=25`. For each prospect, read their company website (and LinkedIn if given). Find 1 or 2 specific,
 >    true facts. Score fit from 0 to 10 against the ICP. Write one email per campaign step, following `rules`.
 >    Follow-ups can leave the subject empty. If a prospect clearly doesn't fit (score under 4), still send research with the

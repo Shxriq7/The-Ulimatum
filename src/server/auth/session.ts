@@ -1,11 +1,13 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { db, schema } from "@/server/db";
 import { supabaseServer } from "./supabase-server";
 
 /** Returns the signed-in Supabase user or null. Uses getUser() (verifies the JWT), never getSession(). */
 export async function currentUser() {
+  await connection(); // the Supabase client reads the clock, which isn't allowed while prerendering
   let supabase;
   try {
     supabase = await supabaseServer();

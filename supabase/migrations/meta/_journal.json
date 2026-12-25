@@ -57,6 +57,13 @@
       "when": 1798196247919,
       "tag": "20261225105727_agent_keys_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798198250794,
+      "tag": "20261225113050_client_onboarding",
+      "breakpoints": true
     }
   ]
 }

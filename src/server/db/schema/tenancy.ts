@@ -1,4 +1,4 @@
-import { pgTable, text, uuid, uniqueIndex, index, jsonb, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, uuid, uniqueIndex, index, integer, jsonb, timestamp } from "drizzle-orm/pg-core";
 import { id, timestamps } from "./_shared";
 import { clientStatus, memberRole } from "./enums";
 
@@ -46,11 +46,15 @@ export const clients = pgTable(
     status: clientStatus("status").notNull().default("onboarding"),
     /** What the client sells, proof points, tone. Fed to the AI when drafting. */
     offer: jsonb("offer").$type<{
+      /** What the company is and where it's based. */
+      about?: string;
       summary?: string;
       valueProps?: string[];
       proofPoints?: string[];
       callToAction?: string;
       tone?: string;
+      /** Words, claims or promises the emails must never contain. */
+      avoid?: string[];
     }>(),
     /** Ideal customer profile & targeting rules agreed with the client. */
     icp: jsonb("icp").$type<{
@@ -61,6 +65,9 @@ export const clients = pgTable(
       exclusions?: string[];
       qualificationCriteria?: string[];
     }>(),
+    /** Guided setup in the portal: furthest step reached (index into STEPS in src/lib/profile.ts). */
+    onboardingStep: integer("onboarding_step").notNull().default(0),
+    onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("clients_ws_idx").on(t.workspaceId)],

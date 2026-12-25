@@ -75,6 +75,7 @@ Writing rules:
 - Sound like a real person writing one email. No hype words, no exclamation marks, no emojis, no fake familiarity.
 - Follow-ups add a new angle or a useful detail; never "just bumping this".
 - Never invent facts, clients, numbers or claims about the sender that are not in the offer.
+- Never say anything listed in the offer's "avoid" list.
 - If research finds nothing specific, keep it honest and general rather than making something up.
 - Match the language the prospect most likely prefers (default English).
 When finished, call save_sequence exactly once.`;

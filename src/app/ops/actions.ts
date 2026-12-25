@@ -17,6 +17,9 @@ export type ActionState = { ok?: boolean; message?: string };
 
 const lines = (v: FormDataEntryValue | null) =>
   String(v ?? "").split(/\n|,/).map((s) => s.trim()).filter(Boolean);
+/** One per line. For answers that may contain commas ("AED 5,000 a month"). */
+const rows = (v: FormDataEntryValue | null) =>
+  String(v ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
 const str = (v: FormDataEntryValue | null) => (String(v ?? "").trim() || null);
 const fail = (err: unknown): ActionState => ({ ok: false, message: err instanceof Error ? err.message : String(err) });
 
@@ -35,6 +38,11 @@ export async function updateClient(_: ActionState, form: FormData): Promise<Acti
     const { workspaceId } = await requireOperator();
     const id = String(form.get("clientId"));
     await assertClientInWorkspace(id, workspaceId);
+    // The client edits the same answers in their portal. Never overwrite something newer than what this form loaded.
+    const [now] = await db().select({ at: schema.clients.updatedAt }).from(schema.clients).where(and(eq(schema.clients.id, id), eq(schema.clients.workspaceId, workspaceId)));
+    if (String(now.at.getTime()) !== String(form.get("loadedAt"))) {
+      return { ok: false, message: "Not saved: the client changed their details after you opened this page. Copy your edits, reload, and apply them again." };
+    }
     await db()
       .update(schema.clients)
       .set({
@@ -42,22 +50,24 @@ export async function updateClient(_: ActionState, form: FormData): Promise<Acti
         website: str(form.get("website")),
         status: (str(form.get("status")) as typeof schema.clients.$inferInsert.status) ?? undefined,
         offer: {
+          about: str(form.get("about")) ?? undefined,
           summary: str(form.get("offerSummary")) ?? undefined,
-          valueProps: lines(form.get("valueProps")),
-          proofPoints: lines(form.get("proofPoints")),
+          valueProps: rows(form.get("valueProps")),
+          proofPoints: rows(form.get("proofPoints")),
           callToAction: str(form.get("callToAction")) ?? undefined,
           tone: str(form.get("tone")) ?? undefined,
+          avoid: rows(form.get("avoid")),
         },
         icp: {
           markets: lines(form.get("markets")),
           industries: lines(form.get("industries")),
           companySizes: lines(form.get("companySizes")),
           roles: lines(form.get("roles")),
-          exclusions: lines(form.get("exclusions")),
-          qualificationCriteria: lines(form.get("qualificationCriteria")),
+          exclusions: rows(form.get("exclusions")),
+          qualificationCriteria: rows(form.get("qualificationCriteria")),
         },
       })
-      .where(eq(schema.clients.id, id));
+      .where(and(eq(schema.clients.id, id), eq(schema.clients.workspaceId, workspaceId)));
     revalidatePath(`/ops/clients/${id}`);
     return { ok: true, message: "Saved." };
   } catch (e) {

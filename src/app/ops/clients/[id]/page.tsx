@@ -5,6 +5,8 @@ import { and, count, desc, eq, isNull } from "drizzle-orm";
 import { requireOperator } from "@/server/auth/session";
 import { monthSpendUsd } from "@/server/modules/ai-usage";
 import { db, schema } from "@/server/db";
+import { listDoNotContact } from "@/server/modules/profile";
+import { STEPS } from "@/lib/profile";
 import { config } from "@/lib/env";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -37,6 +39,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
     d.select().from(schema.invites).where(eq(schema.invites.clientId, id)),
   ]);
   const agentKeys = await d.select().from(schema.agentKeys).where(and(eq(schema.agentKeys.clientId, id), isNull(schema.agentKeys.revokedAt)));
+  const doNotContact = await listDoNotContact({ workspaceId, clientId: client.id });
   const total = stageCounts.reduce((a, b) => a + b.n, 0);
   const aiSpent = await monthSpendUsd(client.id);
   const googleReady = (() => { try { config.google(); return true; } catch { return false; } })();
@@ -63,6 +66,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
             <CardContent>
               <ActionForm action={updateClient}>
                 <input type="hidden" name="clientId" value={client.id} />
+                <input type="hidden" name="loadedAt" value={client.updatedAt.getTime()} />
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Label>Name<Input name="name" defaultValue={client.name} /></Label>
                   <Label>Website<Input name="website" defaultValue={client.website ?? ""} /></Label>
@@ -72,12 +76,14 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
                     </Select>
                   </Label>
                 </div>
+                <Label>About the company<Hint>What it does and where it&apos;s based.</Hint><Textarea name="about" defaultValue={client.offer?.about ?? ""} /></Label>
                 <Label>What they sell<Hint>One or two sentences, in plain words.</Hint><Textarea name="offerSummary" defaultValue={client.offer?.summary ?? ""} /></Label>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Label>Value props<Hint>One per line</Hint><Textarea name="valueProps" defaultValue={join(client.offer?.valueProps)} /></Label>
                   <Label>Proof points<Hint>Real clients, numbers, credentials. Never invent.</Hint><Textarea name="proofPoints" defaultValue={join(client.offer?.proofPoints)} /></Label>
                   <Label>Call to action<Input name="callToAction" defaultValue={client.offer?.callToAction ?? ""} placeholder="15-min call next week?" /></Label>
                   <Label>Tone<Input name="tone" defaultValue={client.offer?.tone ?? ""} placeholder="Direct, warm, no fluff" /></Label>
+                  <Label className="sm:col-span-2">Never say<Hint>Words, claims or promises to keep out of every email. One per line.</Hint><Textarea name="avoid" defaultValue={join(client.offer?.avoid)} /></Label>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Label>Markets<Textarea name="markets" defaultValue={join(client.icp?.markets)} placeholder="UAE&#10;KSA" /></Label>
@@ -89,6 +95,12 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
                 </div>
                 <div><SubmitButton>Save</SubmitButton></div>
               </ActionForm>
+              {doNotContact.length > 0 && (
+                <details className="mt-4 text-sm">
+                  <summary className="cursor-pointer font-medium">Client&apos;s do-not-contact list ({doNotContact.length})</summary>
+                  <p className="mt-2 max-h-60 overflow-y-auto whitespace-pre-line text-xs text-muted-foreground">{doNotContact.join("\n")}</p>
+                </details>
+              )}
             </CardContent>
           </Card>
 
@@ -204,9 +216,15 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
           <Card>
             <CardHeader>
               <CardTitle>Client portal access</CardTitle>
-              <CardDescription>They see their campaigns and interested leads, read-only.</CardDescription>
+              <CardDescription>They fill in the guided setup, then see their campaigns and interested leads. Their answers land in Offer &amp; targeting.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm">
+              <p>
+                Guided setup:{" "}
+                {client.onboardingCompletedAt
+                  ? `finished ${client.onboardingCompletedAt.toLocaleDateString("en-GB", { timeZone: "Asia/Dubai" })}`
+                  : client.onboardingStep > 0 ? `${client.onboardingStep} of ${STEPS.length} steps done` : "not started"}
+              </p>
               {portalUsers.map((u) => <p key={u.email}>✓ {u.email}</p>)}
               {invites.filter((i) => !i.acceptedAt).map((i) => <p key={i.id} className="text-muted-foreground">Invited: {i.email}</p>)}
               <ActionForm action={inviteClientUser}>

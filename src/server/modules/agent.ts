@@ -7,6 +7,7 @@ import { importProspects } from "./prospects";
 import { prepEnrollment } from "./campaigns";
 import { applyClassification } from "./replies";
 import { logEvent } from "./events";
+import { listDoNotContact } from "./profile";
 
 /**
  * The "chat connection": a Claude chat (one per client) does research, drafting and reply sorting
@@ -54,7 +55,15 @@ export async function agentContext(s: AgentScope) {
     ? await d.select().from(schema.sequenceSteps).where(inArray(schema.sequenceSteps.campaignId, campaigns.map((c) => c.id))).orderBy(asc(schema.sequenceSteps.stepNumber))
     : [];
   return {
-    client: { name: client.name, website: client.website, offer: client.offer, icp: client.icp },
+    client: {
+      name: client.name,
+      website: client.website,
+      offer: client.offer,
+      icp: client.icp,
+      /** False = the client hasn't finished their guided setup, so some answers may be missing. */
+      setupComplete: Boolean(client.onboardingCompletedAt),
+    },
+    doNotContact: await listDoNotContact(s),
     campaigns: campaigns.map((c) => ({
       id: c.id,
       name: c.name,
@@ -65,6 +74,8 @@ export async function agentContext(s: AgentScope) {
     rules: [
       "Write plain-text emails: 60-120 words for step 1, 30-70 for follow-ups. No links unless the brief gives one.",
       "Open with something specific and true about the prospect. Never invent facts, numbers or claims.",
+      "Claims about the client come only from offer.proofPoints and the rest of the offer. Never say anything listed in offer.avoid.",
+      "Skip anyone matching icp.exclusions, and every email or domain in doNotContact.",
       "One low-friction call to action. No signature (the app appends it).",
       "Follow-ups can leave the subject empty: they reply in the same thread.",
       "Nothing you send here is emailed until a human approves it in the console.",
