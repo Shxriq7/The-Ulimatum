@@ -7,7 +7,7 @@ The app is already deployed on Vercel (project `the-ultimatum`). These are the s
 | 1 | `OWNER_EMAIL` = your login email. Sign-up is closed until it's set; only this email (and people you invite) can get in | Vercel env | 30 s |
 | 2 | **Supabase**: Storage → Create Database → Supabase (free) → connect to `the-ultimatum`. Fills in the DB + auth vars. Migrations run on every deploy | Vercel → Storage | 2 min |
 | 3 | **Supabase auth URLs**: open the Supabase dashboard (from Vercel → Storage → your DB → Open in Supabase) → Authentication → URL Configuration. Set **Site URL** to your Vercel URL and add `https://<your-app>.vercel.app/auth/callback` to Redirect URLs | Supabase | 1 min |
-| 4 | `ANTHROPIC_API_KEY`: console.anthropic.com → API Keys. **Set a monthly spend limit** (Billing → Limits) | Vercel env | 2 min |
+| 4 | **Optional, paid.** `ANTHROPIC_API_KEY`: console.anthropic.com → API Keys, prepaid credits (start with $5) and a spend limit. Without it the app still runs: emails come from the CSV and you label replies. Default model Haiku 5.5 ≈ $2 per 1,000 prospects; `AI_MONTHLY_CAP_USD` (default 5) caps spend per client | Vercel env | 2 min |
 | 5 | **Inngest**: Vercel Marketplace → Inngest → connect to `the-ultimatum`. Runs scheduled sending, reply sync and AI drafting in the background | Vercel Marketplace | 1 min |
 | 6 | **Google OAuth** (below). Adds `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud + Vercel env | 10 min |
 | 7 | `SENDING_ENABLED=true`, **only** after a dry run and a test to your own address | Vercel env | later |

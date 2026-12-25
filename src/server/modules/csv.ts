@@ -42,8 +42,24 @@ const ALIASES: Record<string, string> = {
 };
 
 function normalizeHeader(h: string) {
-  const k = h.toLowerCase().replace(/[^a-z]/g, "");
+  const k = h.toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Ready-written emails: subject1/body1, email1subject/email1body, step1body ...
+  const a = k.match(/^(?:email|step)?(\d)(subject|body)$/);
+  if (a) return `${a[2]}${a[1]}`;
+  const b = k.match(/^(?:email|step)?(subject|body)(\d)$/);
+  if (b) return `${b[1]}${b[2]}`;
   return ALIASES[k] ?? k;
+}
+
+/** Pull subject1/body1 ... subject9/body9 out of a parsed row. Steps without a body are skipped. */
+export function preparedEmailsFrom(row: Record<string, string>): { step: number; subject: string; body: string }[] {
+  const out: { step: number; subject: string; body: string }[] = [];
+  for (let n = 1; n <= 9; n++) {
+    const body = row[`body${n}`]?.trim();
+    if (!body) continue;
+    out.push({ step: n, subject: row[`subject${n}`]?.trim() ?? "", body: body.replace(/\\n/g, "\n") });
+  }
+  return out;
 }
 
 export function domainFrom(website?: string, email?: string): string | null {

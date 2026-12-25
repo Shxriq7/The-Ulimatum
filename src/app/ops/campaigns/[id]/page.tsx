@@ -53,7 +53,7 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
   const prep = Object.fromEntries(prepCounts.map((x) => [x.s, x.n]));
   const msgs = Object.fromEntries(msgCounts.map((x) => [x.s, x.n]));
   const enrolled = prepCounts.reduce((a, b) => a + b.n, 0);
-  const aiReady = (() => { try { config.anthropicKey(); return true; } catch { return false; } })();
+  const aiReady = config.aiEnabled();
 
   return (
     <div className="flex flex-col gap-6">
@@ -93,7 +93,7 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
               </div>
               <div className="flex flex-wrap gap-2">
                 <ActionForm action={enrollAll}><input type="hidden" name="campaignId" value={c.id} /><SubmitButton size="sm" variant="outline">Enroll all prospects</SubmitButton></ActionForm>
-                <ActionForm action={generateDrafts}><input type="hidden" name="campaignId" value={c.id} /><SubmitButton size="sm" variant="secondary">{aiReady ? "Research & draft" : "Research & draft (needs Claude key)"}</SubmitButton></ActionForm>
+                <ActionForm action={generateDrafts}><input type="hidden" name="campaignId" value={c.id} /><SubmitButton size="sm" variant="secondary">{aiReady ? "Research & draft" : "Load written emails"}</SubmitButton></ActionForm>
                 <ActionForm action={approveAll}><input type="hidden" name="campaignId" value={c.id} /><SubmitButton size="sm" variant="outline">Approve all drafts</SubmitButton></ActionForm>
               </div>
             </CardHeader>
@@ -142,7 +142,7 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
                       ))}
                       {e.currentStep === 0 && (
                         <div className="flex gap-2">
-                          <form action={regenerateDraft}><input type="hidden" name="enrollmentId" value={e.id} /><Button size="sm" variant="ghost">Re-draft</Button></form>
+                          {aiReady && <form action={regenerateDraft}><input type="hidden" name="enrollmentId" value={e.id} /><Button size="sm" variant="ghost">Re-draft</Button></form>}
                           <form action={removeEnrollment}><input type="hidden" name="enrollmentId" value={e.id} /><Button size="sm" variant="ghost" className="text-destructive">Remove from campaign</Button></form>
                         </div>
                       )}

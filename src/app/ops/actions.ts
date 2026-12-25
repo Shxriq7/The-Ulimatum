@@ -3,10 +3,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { config } from "@/lib/env";
 import { requireOperator, assertClientInWorkspace } from "@/server/auth/session";
 import { db, schema } from "@/server/db";
 import { importProspects } from "@/server/modules/prospects";
-import { enrollProspects, enrollmentsNeedingPrep, approveAllDrafts, launchCampaign, pauseCampaign, getCampaign } from "@/server/modules/campaigns";
+import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDrafts, launchCampaign, pauseCampaign, getCampaign } from "@/server/modules/campaigns";
 import { queuePrep } from "@/server/jobs/dispatch";
 import { sendManualReply } from "@/server/modules/replies";
 import { suppress } from "@/server/modules/suppression";
@@ -78,7 +79,7 @@ export async function importProspectsAction(_: ActionState, form: FormData): Pro
     if (!csv.trim()) throw new Error("Choose a CSV file or paste rows.");
     const r = await importProspects(workspaceId, clientId, csv);
     revalidatePath(`/ops/clients/${clientId}`);
-    return { ok: true, message: `Imported ${r.imported} of ${r.total}. Duplicates ${r.duplicates}, invalid ${r.invalid}, suppressed ${r.suppressed}.` };
+    return { ok: true, message: `Imported ${r.imported} of ${r.total} (${r.withEmails} with written emails). Emails attached to ${r.updated} existing prospects. Duplicates ${r.duplicates}, invalid ${r.invalid}, suppressed ${r.suppressed}.` };
   } catch (e) {
     return fail(e);
   }
@@ -229,6 +230,19 @@ export async function generateDrafts(_: ActionState, form: FormData): Promise<Ac
     const c = await getCampaign(workspaceId, String(form.get("campaignId")));
     const todo = await enrollmentsNeedingPrep(c.id);
     if (!todo.length) return { ok: true, message: "Every enrolled prospect already has drafts." };
+    if (!config.aiEnabled()) {
+      // No AI: just copy the imported emails into drafts. Pure DB work, so do it all now.
+      let done = 0;
+      for (const t of todo) {
+        if (await prepEnrollment(t.id).catch(() => false)) done++; // reason saved on the enrollment
+      }
+      revalidatePath(`/ops/campaigns/${c.id}`);
+      const missing = todo.length - done;
+      return {
+        ok: missing === 0,
+        message: `Loaded written emails for ${done} prospects.${missing ? ` ${missing} have no emails yet: re-import them on the client page with subject1/body1… columns.` : " Review them below, then approve."}`,
+      };
+    }
     const r = await queuePrep(todo.map((t) => t.id));
     revalidatePath(`/ops/campaigns/${c.id}`);
     return {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, count, desc, eq } from "drizzle-orm";
 import { requireOperator } from "@/server/auth/session";
+import { monthSpendUsd } from "@/server/modules/ai-usage";
 import { db, schema } from "@/server/db";
 import { config } from "@/lib/env";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,6 +37,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
     d.select().from(schema.invites).where(eq(schema.invites.clientId, id)),
   ]);
   const total = stageCounts.reduce((a, b) => a + b.n, 0);
+  const aiSpent = await monthSpendUsd(client.id);
   const googleReady = (() => { try { config.google(); return true; } catch { return false; } })();
 
   return (
@@ -43,6 +45,9 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
       <div>
         <Link href="/ops/clients" className="text-sm text-muted-foreground">← Clients</Link>
         <h1 className="text-2xl font-semibold">{client.name}</h1>
+        <p className="text-xs text-muted-foreground">
+          {config.aiEnabled() ? `AI spend this month: $${aiSpent.toFixed(2)} of $${config.aiMonthlyCapUsd()} cap (${config.aiModel()})` : "AI is off (no Claude key): replies are sorted by rules and by you."}
+        </p>
         {sp.connected && <p className="mt-2 text-sm text-emerald-700">Connected {String(sp.connected)}. It starts in warming mode.</p>}
       </div>
 
@@ -95,7 +100,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
             <CardContent className="flex flex-col gap-4">
               <ActionForm action={importProspectsAction}>
                 <input type="hidden" name="clientId" value={client.id} />
-                <Label>Import CSV<Hint>Columns we understand: email, first name, last name, full name, title, company, website, linkedin, industry, city, country, notes. Duplicates and do-not-contact addresses are skipped.</Hint>
+                <Label>Import CSV<Hint>Columns we understand: email, first name, last name, full name, title, company, website, linkedin, industry, city, country, notes. Ready-written emails go in subject1, body1, subject2, body2, subject3, body3 (follow-ups can leave the subject empty). Re-importing a known email attaches its emails. Duplicates and do-not-contact addresses are skipped.</Hint>
                   <Input type="file" name="file" accept=".csv,text/csv" />
                 </Label>
                 <Label>…or paste rows<Textarea name="csv" placeholder={"email,first name,company,website,title\nali@acme.ae,Ali,Acme,acme.ae,CEO"} className="font-mono text-xs" /></Label>

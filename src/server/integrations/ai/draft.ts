@@ -65,7 +65,7 @@ const SAVE_TOOL: Anthropic.Tool = {
 
 const SYSTEM = `You are a senior B2B outbound copywriter and researcher working for a lead-generation agency.
 For each prospect you:
-1. Research the prospect's company with web search (their website first, then news, LinkedIn company page, directories). Keep it to what you can verify. Record source URLs.
+1. Research the prospect's company from the website text provided in <website> (and web search, if that tool is available). Keep it to what you can verify. Record source URLs.
 2. Write a short cold email sequence on behalf of OUR CLIENT (the sender), following the campaign brief.
 
 Writing rules:
@@ -86,9 +86,13 @@ export type DraftInput = {
   prospect: { email: string; firstName?: string | null; lastName?: string | null; title?: string | null; linkedinUrl?: string | null; notes?: string | null };
   company?: { name?: string | null; domain?: string | null; industry?: string | null; city?: string | null; country?: string | null } | null;
   senderName?: string | null;
+  /** Plain text of the prospect's own site, fetched for free before the call. */
+  website?: { url: string; text: string }[];
 };
 
-export async function researchAndDraft(input: DraftInput): Promise<DraftOutput & { model: string }> {
+export type TokenUsage = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number; server_tool_use: { web_search_requests: number } };
+
+export async function researchAndDraft(input: DraftInput, opts: { webSearch?: boolean } = {}): Promise<DraftOutput & { model: string; usage: TokenUsage }> {
   const m = model();
   const user = [
     `<our_client name="${input.client.name}" website="${input.client.website ?? ""}">\n${JSON.stringify({ offer: input.client.offer, icp: input.client.icp }, null, 2)}\n</our_client>`,
@@ -98,30 +102,37 @@ export async function researchAndDraft(input: DraftInput): Promise<DraftOutput &
       .map((s) => `Step ${s.stepNumber} (sent ${s.stepNumber === 1 ? "first" : `${s.delayDays} days after the previous step, if no reply`})${s.subjectTemplate || s.bodyTemplate ? `\nGuidance/template: ${s.subjectTemplate ?? ""}\n${s.bodyTemplate ?? ""}` : ""}`)
       .join("\n\n")}\n</sequence>`,
     `<prospect>\n${JSON.stringify({ ...input.prospect, company: input.company }, null, 2)}\n</prospect>`,
+    input.website?.length
+      ? input.website.map((p) => `<website url="${p.url}">\n${p.text}\n</website>`).join("\n")
+      : "<website>(could not be read: write an honest, general first line instead of a specific one)</website>",
   ].join("\n\n");
 
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: user }];
-  const tools: Anthropic.ToolUnion[] = [
-    { type: "web_search_20260318", name: "web_search", max_uses: 4 },
-    SAVE_TOOL,
-  ];
+  // Paid web search ($10 per 1,000) only when switched on; the free website text is usually enough.
+  const tools: Anthropic.ToolUnion[] = opts.webSearch ? [{ type: "web_search_20260318", name: "web_search", max_uses: 3 }, SAVE_TOOL] : [SAVE_TOOL];
+  const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, server_tool_use: { web_search_requests: 0 } };
 
   // Server-side web search may pause long turns (pause_turn): continue up to a few times.
   for (let attempt = 0; attempt < 4; attempt++) {
     const res = await anthropic().messages.create({
       model: m,
-      max_tokens: 16000,
+      max_tokens: 8000,
       output_config: { effort: "medium" },
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
       tools,
       messages,
     });
+    usage.input_tokens += res.usage.input_tokens;
+    usage.output_tokens += res.usage.output_tokens;
+    usage.cache_creation_input_tokens += res.usage.cache_creation_input_tokens ?? 0;
+    usage.cache_read_input_tokens += res.usage.cache_read_input_tokens ?? 0;
+    usage.server_tool_use.web_search_requests += res.usage.server_tool_use?.web_search_requests ?? 0;
     if (res.stop_reason === "refusal") throw new Error("The model declined to draft for this prospect.");
     const call = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === "save_sequence");
     if (call) {
       const parsed = DraftOutput.safeParse(call.input);
       if (!parsed.success) throw new Error(`Draft output did not validate: ${parsed.error.message}`);
-      return { ...parsed.data, model: m };
+      return { ...parsed.data, model: m, usage };
     }
     if (res.stop_reason === "pause_turn") {
       messages.push({ role: "assistant", content: res.content });
