@@ -53,6 +53,12 @@ export const config = {
     if (!url || !key) throw new NotConfiguredError("Supabase", "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or connect Supabase under Vercel → Storage)");
     return { url, key };
   },
+  /** Server-only admin key. Used for one thing: creating client logins from invite links. */
+  supabaseAdminKey(): string {
+    const k = e("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY");
+    if (!k) throw new NotConfiguredError("Invite links", "SUPABASE_SECRET_KEY (or connect Supabase under Vercel → Storage)");
+    return k;
+  },
   databaseUrl(): string {
     const url = cleanDbUrl(e("DATABASE_URL", "POSTGRES_URL"));
     if (!url) throw new NotConfiguredError("Database", "DATABASE_URL (or connect Supabase under Vercel → Storage)");
@@ -118,6 +124,7 @@ export function serviceStatus(): ServiceStatus[] {
   return [
     { name: "Owner email", ok: Boolean(config.ownerEmail()), detail: "OWNER_EMAIL: only this address can claim the workspace.", required: true },
     { name: "Supabase auth", ok: has(config.supabase), detail: "Vercel → Storage → Supabase, or NEXT_PUBLIC_SUPABASE_URL + key.", required: true },
+    { name: "Invite links", ok: has(config.supabaseAdminKey), detail: "SUPABASE_SECRET_KEY: lets clients create a login from a link you send them.", required: true },
     { name: "Database", ok: has(config.databaseUrl), detail: "Postgres connection (POSTGRES_URL / DATABASE_URL).", required: true },
     { name: "Encryption key", ok: has(config.encryptionKey), detail: "ENCRYPTION_KEY for OAuth tokens at rest.", required: true },
     { name: "Claude API", ok: config.aiEnabled(), detail: "Optional, paid. Without it: import ready-written emails in the CSV, and label replies yourself (unsubscribes, bounces and out-of-office are caught automatically).", required: false },

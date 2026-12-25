@@ -17,7 +17,9 @@ import { Button } from "@/components/ui/button";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { StageBadge } from "@/components/stage-badge";
-import { updateClient, importProspectsAction, inviteClientUser, createCampaign, updateMailbox, createAgentKeyAction, revokeAgentKeyAction } from "../../actions";
+import { AccessLinkForm } from "./access-link-form";
+import { openAccessLinks } from "@/server/modules/access-links";
+import { updateClient, importProspectsAction, createCampaign, updateMailbox, createAgentKeyAction, revokeAgentKeyAction, revokeAccessLinkAction, removePortalUserAction } from "../../actions";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -31,13 +33,13 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
   const client = await d.query.clients.findFirst({ where: and(eq(schema.clients.id, id), eq(schema.clients.workspaceId, workspaceId)) });
   if (!client) notFound();
 
-  const [mailboxes, campaigns, prospects, stageCounts, portalUsers, invites] = await Promise.all([
+  const [mailboxes, campaigns, prospects, stageCounts, portalUsers, links] = await Promise.all([
     d.select().from(schema.mailboxes).where(eq(schema.mailboxes.clientId, id)),
     d.select().from(schema.campaigns).where(eq(schema.campaigns.clientId, id)).orderBy(desc(schema.campaigns.createdAt)),
     d.select({ p: schema.prospects, company: schema.companies.name }).from(schema.prospects).leftJoin(schema.companies, eq(schema.companies.id, schema.prospects.companyId)).where(eq(schema.prospects.clientId, id)).orderBy(desc(schema.prospects.createdAt)).limit(100),
     d.select({ stage: schema.prospects.stage, n: count() }).from(schema.prospects).where(eq(schema.prospects.clientId, id)).groupBy(schema.prospects.stage),
-    d.select({ email: schema.profiles.email }).from(schema.clientUsers).innerJoin(schema.profiles, eq(schema.profiles.id, schema.clientUsers.userId)).where(eq(schema.clientUsers.clientId, id)),
-    d.select().from(schema.invites).where(eq(schema.invites.clientId, id)),
+    d.select({ id: schema.profiles.id, email: schema.profiles.email }).from(schema.clientUsers).innerJoin(schema.profiles, eq(schema.profiles.id, schema.clientUsers.userId)).where(eq(schema.clientUsers.clientId, id)),
+    openAccessLinks({ workspaceId, clientId: id }),
   ]);
   const agentKeys = await d.select().from(schema.agentKeys).where(and(eq(schema.agentKeys.clientId, id), isNull(schema.agentKeys.revokedAt)));
   const doNotContact = await listDoNotContact({ workspaceId, clientId: client.id });
@@ -216,7 +218,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
           <Card>
             <CardHeader>
               <CardTitle>Client portal access</CardTitle>
-              <CardDescription>They fill in the guided setup, then see their campaigns and opportunities. Their answers land in Offer &amp; targeting.</CardDescription>
+              <CardDescription>Send them a link on WhatsApp. They choose a password, fill in the guided setup, then see their campaigns and opportunities. Their answers land in Offer &amp; targeting.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm">
               <p>
@@ -225,13 +227,26 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
                   ? `finished ${client.onboardingCompletedAt.toLocaleDateString("en-GB", { timeZone: "Asia/Dubai" })}`
                   : client.onboardingStep > 0 ? `${client.onboardingStep} of ${STEPS.length} steps done` : "not started"}
               </p>
-              {portalUsers.map((u) => <p key={u.email}>{u.email} has access</p>)}
-              {invites.filter((i) => !i.acceptedAt).map((i) => <p key={i.id} className="text-muted-foreground">Invited: {i.email}</p>)}
-              <ActionForm action={inviteClientUser}>
-                <input type="hidden" name="clientId" value={client.id} />
-                <Input name="email" type="email" placeholder="client@theirdomain.com" required />
-                <div><SubmitButton size="sm" variant="secondary">Invite</SubmitButton></div>
-              </ActionForm>
+              {portalUsers.map((u) => (
+                <div key={u.id} className="flex flex-col gap-2 border-t pt-3">
+                  <p className="font-medium break-words">{u.email}</p>
+                  <div className="flex flex-wrap items-start gap-2">
+                    <AccessLinkForm clientId={client.id} userId={u.id} clientName={client.name} label="New password link" />
+                    <form action={removePortalUserAction}>
+                      <input type="hidden" name="clientId" value={client.id} /><input type="hidden" name="userId" value={u.id} />
+                      <Button size="sm" variant="ghost">Remove access</Button>
+                    </form>
+                  </div>
+                </div>
+              ))}
+              {links.map((l) => (
+                <form key={l.id} action={revokeAccessLinkAction} className="flex items-center justify-between gap-2 border-t pt-3">
+                  <input type="hidden" name="linkId" value={l.id} /><input type="hidden" name="clientId" value={client.id} />
+                  <span className="text-muted-foreground">{l.userId ? "Password link" : "Invite link"} not used yet, works until {l.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dubai" })}</span>
+                  <Button size="sm" variant="ghost">Cancel link</Button>
+                </form>
+              ))}
+              <div className="border-t pt-3"><AccessLinkForm clientId={client.id} clientName={client.name} label="Create invite link" primary /></div>
             </CardContent>
           </Card>
         </div>

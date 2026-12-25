@@ -7,13 +7,16 @@ import { config } from "@/lib/env";
 import { requireOperator, assertClientInWorkspace } from "@/server/auth/session";
 import { db, schema } from "@/server/db";
 import { importProspects } from "@/server/modules/prospects";
-import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDrafts, launchCampaign, pauseCampaign, getCampaign } from "@/server/modules/campaigns";
+import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDrafts, launchCampaign, pauseCampaign, getCampaign, resetDryRun } from "@/server/modules/campaigns";
 import { queuePrep } from "@/server/jobs/dispatch";
 import { sendManualReply } from "@/server/modules/replies";
 import { suppress } from "@/server/modules/suppression";
+import { createAccessLink, revokeAccessLink, removePortalUser, hasPortalLogin } from "@/server/modules/access-links";
+import { supabaseAdmin } from "@/server/auth/admin";
 import { logEvent } from "@/server/modules/events";
 
 export type ActionState = { ok?: boolean; message?: string };
+export type LinkState = ActionState & { url?: string };
 
 const lines = (v: FormDataEntryValue | null) =>
   String(v ?? "").split(/\n|,/).map((s) => s.trim()).filter(Boolean);
@@ -95,18 +98,32 @@ export async function importProspectsAction(_: ActionState, form: FormData): Pro
   }
 }
 
-export async function inviteClientUser(_: ActionState, form: FormData): Promise<ActionState> {
+/** Creates a link to copy into WhatsApp. With a userId it resets that person's password instead of adding someone. */
+export async function createAccessLinkAction(_: LinkState, form: FormData): Promise<LinkState> {
   try {
     const { workspaceId, user } = await requireOperator();
+    config.supabaseAdminKey(); // fail here, not on the client's phone
     const clientId = String(form.get("clientId"));
     await assertClientInWorkspace(clientId, workspaceId);
-    const email = z.email().parse(String(form.get("email") ?? "").trim().toLowerCase());
-    await db().insert(schema.invites).values({ workspaceId, clientId, email, invitedBy: user.id });
+    const token = await createAccessLink({ workspaceId, clientId }, user.id, str(form.get("userId")));
     revalidatePath(`/ops/clients/${clientId}`);
-    return { ok: true, message: `Invited ${email}. They sign in at /login with that email.` };
+    return { ok: true, url: `${config.appUrl()}/join/${token}` };
   } catch (e) {
     return fail(e);
   }
+}
+
+export async function revokeAccessLinkAction(form: FormData) {
+  const { workspaceId } = await requireOperator();
+  await revokeAccessLink(workspaceId, z.uuid().parse(form.get("linkId")));
+  revalidatePath(`/ops/clients/${String(form.get("clientId"))}`);
+}
+
+export async function removePortalUserAction(form: FormData) {
+  const { workspaceId, user } = await requireOperator();
+  const clientId = z.uuid().parse(form.get("clientId"));
+  await removePortalUser({ workspaceId, clientId }, z.uuid().parse(form.get("userId")), user.id, supabaseAdmin());
+  revalidatePath(`/ops/clients/${clientId}`);
 }
 
 export async function inviteOperator(_: ActionState, form: FormData): Promise<ActionState> {
@@ -115,6 +132,8 @@ export async function inviteOperator(_: ActionState, form: FormData): Promise<Ac
     if (role === "operator") throw new Error("Only owners and admins can invite teammates.");
     const email = z.email().parse(String(form.get("email") ?? "").trim().toLowerCase());
     const r = z.enum(["admin", "operator"]).parse(String(form.get("role") ?? "operator"));
+    // Client logins made from a link never proved they own the email, so they must not become staff.
+    if (await hasPortalLogin(email)) throw new Error("That email already has a client login. Use a different email for a teammate.");
     await db().insert(schema.invites).values({ workspaceId, email, role: r, invitedBy: user.id });
     revalidatePath("/ops/settings");
     return { ok: true, message: `Invited ${email}.` };
@@ -322,7 +341,24 @@ export async function launch(_: ActionState, form: FormData): Promise<ActionStat
     const id = String(form.get("campaignId"));
     const n = await launchCampaign(workspaceId, id, user.id);
     revalidatePath(`/ops/campaigns/${id}`);
-    return { ok: true, message: `Campaign live. ${n} prospects queued. Sends go out inside the mailbox's window and under its daily cap.` };
+    return {
+      ok: true,
+      message: config.sendingEnabled()
+        ? `Campaign live. ${n} prospects queued. Sends go out inside the mailbox's window and under its daily cap.`
+        : `Dry run started for ${n} prospects. Nothing is emailed: each step is marked "simulated" on schedule. Reset the dry run before going live.`,
+    };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function resetDryRunAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { workspaceId } = await requireOperator();
+    const id = String(form.get("campaignId"));
+    const r = await resetDryRun(workspaceId, id);
+    revalidatePath(`/ops/campaigns/${id}`);
+    return { ok: true, message: `Reset ${r.emails} simulated emails for ${r.prospects} prospects. The campaign is paused: launch again to start from step 1.` };
   } catch (e) {
     return fail(e);
   }

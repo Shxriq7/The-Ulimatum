@@ -4,7 +4,8 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/server/db";
 import { importProspects } from "./prospects";
-import { prepEnrollment } from "./campaigns";
+import { prepEnrollment, needsPrep } from "./campaigns";
+import { isSuppressed } from "./suppression";
 import { applyClassification } from "./replies";
 import { logEvent } from "./events";
 import { listDoNotContact } from "./profile";
@@ -91,10 +92,19 @@ export async function agentProspectsNeedingDrafts(s: AgentScope, limit = 25) {
     .innerJoin(schema.prospects, eq(schema.prospects.id, schema.enrollments.prospectId))
     .innerJoin(schema.campaigns, eq(schema.campaigns.id, schema.enrollments.campaignId))
     .leftJoin(schema.companies, eq(schema.companies.id, schema.prospects.companyId))
-    .where(and(eq(schema.enrollments.clientId, s.clientId), eq(schema.enrollments.workspaceId, s.workspaceId), inArray(schema.enrollments.prepStatus, ["pending", "error"])))
+    .where(and(eq(schema.enrollments.clientId, s.clientId), eq(schema.enrollments.workspaceId, s.workspaceId), inArray(schema.enrollments.status, ["pending", "active"]), needsPrep()))
     .orderBy(asc(schema.enrollments.createdAt))
     .limit(Math.min(Math.max(limit, 1), 100));
-  return rows.map(({ e, p, company, campaign }) => ({
+  // Never hand the chat someone on the do-not-contact list; stop their enrollment instead.
+  const allowed = [];
+  for (const r of rows) {
+    if (await isSuppressed(s.workspaceId, s.clientId, r.p.email)) {
+      await db().update(schema.enrollments).set({ status: "stopped", stoppedReason: "suppressed", prepStatus: "skipped", nextSendAt: null }).where(eq(schema.enrollments.id, r.e.id));
+      continue;
+    }
+    allowed.push(r);
+  }
+  return allowed.map(({ e, p, company, campaign }) => ({
     enrollmentId: e.id,
     campaignId: e.campaignId,
     campaign,
@@ -125,6 +135,9 @@ export async function agentSubmitDraft(s: AgentScope, input: z.infer<typeof Draf
     where: and(eq(schema.enrollments.id, input.enrollmentId), eq(schema.enrollments.clientId, s.clientId), eq(schema.enrollments.workspaceId, s.workspaceId)),
   });
   if (!e) throw new Error("Enrollment not found for this client");
+  const prospect = await d.query.prospects.findFirst({ where: eq(schema.prospects.id, e.prospectId) });
+  if (!prospect || (await isSuppressed(s.workspaceId, s.clientId, prospect.email))) throw new Error("This prospect is on the do-not-contact list");
+  if (!["pending", "active"].includes(e.status)) throw new Error(`Enrollment is ${e.status}; drafts not accepted`);
   await d
     .update(schema.prospects)
     .set({

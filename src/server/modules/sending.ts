@@ -11,6 +11,7 @@ export type SendResult =
   | { status: "sent"; messageId: string }
   | { status: "skipped"; reason: string }
   | { status: "deferred"; reason: string }
+  | { status: "simulated"; messageId: string }
   | { status: "uncertain"; messageId: string; error: string };
 
 /**
@@ -36,13 +37,23 @@ export async function sendNextStep(enrollmentId: string): Promise<SendResult> {
     return { status: "skipped", reason: "sequence finished" };
   }
 
+  const live = config.sendingEnabled();
   const mailbox = e.mailboxId ? await d.query.mailboxes.findFirst({ where: eq(schema.mailboxes.id, e.mailboxId) }) : undefined;
-  if (!mailbox || !["active", "warming"].includes(mailbox.status) || !mailbox.encryptedRefreshToken)
-    return { status: "deferred", reason: "mailbox not ready" };
+  const mailboxReady = Boolean(mailbox && ["active", "warming"].includes(mailbox.status) && mailbox.encryptedRefreshToken);
+  if (live && !mailboxReady) return { status: "deferred", reason: "mailbox not ready" };
+
+  // Going live after a dry run: earlier steps were only simulated, so don't continue mid-sequence.
+  if (live && e.currentStep > 0) {
+    const sim = await d.query.messages.findFirst({ where: and(eq(schema.messages.enrollmentId, e.id), eq(schema.messages.status, "simulated")) });
+    if (sim) return { status: "skipped", reason: "dry run not reset (use Reset dry run on the campaign)" };
+  }
 
   const now = new Date();
-  if (!isInSendWindow(now, mailbox.timezone, mailbox.sendWindowStartHour, mailbox.sendWindowEndHour))
+  if (mailbox && !isInSendWindow(now, mailbox.timezone, mailbox.sendWindowStartHour, mailbox.sendWindowEndHour))
     return { status: "deferred", reason: "outside send window" };
+
+  if (!live) return simulateStep(e, stepNumber, now);
+  if (!mailbox?.encryptedRefreshToken) return { status: "deferred", reason: "mailbox not ready" };
 
   const since24h = new Date(now.getTime() - 24 * 3_600_000);
   const [{ sentToday }] = await d
@@ -65,11 +76,6 @@ export async function sendNextStep(enrollmentId: string): Promise<SendResult> {
   if (draft.status === "sent" || draft.status === "sending" || draft.status === "uncertain")
     return { status: "skipped", reason: `already ${draft.status}` };
   if (draft.status !== "approved") return { status: "deferred", reason: "draft not approved" };
-
-  if (!config.sendingEnabled()) {
-    await logEvent({ workspaceId: e.workspaceId, clientId: e.clientId, entityType: "message", entityId: draft.id, type: "send.dry_run" });
-    return { status: "deferred", reason: "SENDING_ENABLED is false (dry run)" };
-  }
 
   // Claim the draft atomically so two workers can't both send it.
   const claimed = await d
@@ -129,6 +135,35 @@ export async function sendNextStep(enrollmentId: string): Promise<SendResult> {
     await logEvent({ workspaceId: e.workspaceId, clientId: e.clientId, entityType: "message", entityId: draft.id, type: "email.uncertain", payload: { error } });
     return { status: "uncertain", messageId: draft.id, error };
   }
+}
+
+/**
+ * Dry run: same checks as a real send (suppression, approved draft, idempotency), then mark the draft
+ * "simulated" and move the sequence on. Nothing is emailed and the prospect stays "prospect".
+ */
+async function simulateStep(e: typeof schema.enrollments.$inferSelect, stepNumber: number, now: Date): Promise<SendResult> {
+  const d = db();
+  const prospect = await d.query.prospects.findFirst({ where: eq(schema.prospects.id, e.prospectId) });
+  if (!prospect) return { status: "skipped", reason: "prospect missing" };
+  if (await isSuppressed(e.workspaceId, e.clientId, prospect.email)) {
+    await d.update(schema.enrollments).set({ status: "stopped", stoppedReason: "suppressed", nextSendAt: null }).where(eq(schema.enrollments.id, e.id));
+    return { status: "skipped", reason: "suppressed" };
+  }
+  const [draft] = await d
+    .update(schema.messages)
+    .set({ status: "simulated", toEmail: prospect.email })
+    .where(and(eq(schema.messages.idempotencyKey, `${e.id}:${stepNumber}`), eq(schema.messages.status, "approved")))
+    .returning({ id: schema.messages.id });
+  if (!draft) return { status: "deferred", reason: "no approved draft for step" };
+  const nextStep = await d.query.sequenceSteps.findFirst({
+    where: and(eq(schema.sequenceSteps.campaignId, e.campaignId), eq(schema.sequenceSteps.stepNumber, stepNumber + 1)),
+  });
+  await d
+    .update(schema.enrollments)
+    .set({ currentStep: stepNumber, nextSendAt: nextStep ? addDays(now, nextStep.delayDays) : null, status: nextStep ? "active" : "completed" })
+    .where(eq(schema.enrollments.id, e.id));
+  await logEvent({ workspaceId: e.workspaceId, clientId: e.clientId, entityType: "message", entityId: draft.id, type: "send.simulated", payload: { step: stepNumber } });
+  return { status: "simulated", messageId: draft.id };
 }
 
 /** Signature is stored as plain text on the mailbox and appended at send time (never by the AI). */

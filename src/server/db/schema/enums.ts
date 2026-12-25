@@ -50,6 +50,7 @@ export const messageStatus = pgEnum("message_status", [
   "failed",
   "uncertain", // send call errored after possibly reaching Gmail; needs manual check, never auto-retry
   "received",
+  "simulated", // dry run (SENDING_ENABLED=false): walked the sequence, nothing left the building
 ]);
 
 export const replyLabel = pgEnum("reply_label", [

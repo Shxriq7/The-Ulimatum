@@ -12,7 +12,7 @@ const TONES = {
 const TONE: Record<string, keyof typeof TONES> = {
   interested: "yes", qualified: "yes", meeting_booked: "yes", proposal: "yes", won: "yes",
   active: "going", approved: "going", sent: "going", contacted: "going", drafted: "going", respondent: "going",
-  question: "wait", not_now: "wait", paused: "wait", warming: "wait", unclassified: "wait",
+  question: "wait", not_now: "wait", paused: "wait", warming: "wait", unclassified: "wait", "dry run": "wait", simulated: "wait",
   unsubscribe: "stop", unsubscribed: "stop", bounce: "stop", bounced: "stop", uncertain: "stop", error: "stop", failed: "stop",
 };
 

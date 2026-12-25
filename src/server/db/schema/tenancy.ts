@@ -104,3 +104,25 @@ export const invites = pgTable(
   },
   (t) => [index("invites_email_idx").on(t.email)],
 );
+
+/**
+ * A link an operator copies and sends themselves (WhatsApp etc.), so access never depends on email delivery.
+ * Single use, expiring, revocable, tied to one client. Only the hash is stored.
+ * user_id NULL = invite (creates a login); set = lets that existing portal user choose a new password.
+ */
+export const accessLinks = pgTable(
+  "access_links",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => profiles.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdBy: uuid("created_by"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("access_links_client_idx").on(t.clientId)],
+);
