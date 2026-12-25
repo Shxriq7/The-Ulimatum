@@ -6,6 +6,9 @@ import { fetchNewInbound, gmailFor } from "@/server/integrations/gmail/client";
 import { classifyReply } from "@/server/integrations/ai/classify-reply";
 import { ingestInbound, replyContext, applyClassification } from "@/server/modules/replies";
 import { logEvent } from "@/server/modules/events";
+import { classifyByRules, NEEDS_HUMAN } from "@/server/modules/reply-rules";
+import { config } from "@/lib/env";
+import { assertUnderCap, recordUsage } from "@/server/modules/ai-usage";
 
 /** Every 10 min, 07:00-22:59 Dubai. Budget: ~6k executions/mo + ~4.5k per mailbox. Overnight replies are caught at 07:00. */
 export const scheduleMailboxSync = inngest.createFunction(
@@ -59,15 +62,28 @@ export const classifyInboundReply = inngest.createFunction(
   async ({ event, step }) => {
     const result = await step.run("classify", async () => {
       const { reply, original, client } = await replyContext(event.data.messageId);
-      return classifyReply({
+      // Obvious cases (bounce, out-of-office, unsubscribe) are free; the rest go to Claude if a key is set, else to you.
+      const byRule = classifyByRules({ fromEmail: reply.fromEmail, subject: reply.subject, replyBody: reply.bodyText ?? "" });
+      if (byRule) return byRule;
+      if (!config.aiEnabled()) return NEEDS_HUMAN;
+      try {
+        await assertUnderCap(reply.clientId);
+      } catch {
+        return { ...NEEDS_HUMAN, reasoning: "AI budget used up this month: label it yourself." };
+      }
+      const c = await classifyReply({
         originalSubject: original?.subject,
         originalBody: original?.bodyText,
         replyBody: reply.bodyText ?? "",
         clientOffer: client?.offer?.summary,
       });
+      if (c.usage) await recordUsage({ workspaceId: reply.workspaceId, clientId: reply.clientId, purpose: "classify", model: c.model, usage: c.usage });
+      const rest = { ...c };
+      delete rest.usage;
+      return rest;
     });
     const opportunityId = await step.run("apply", () => applyClassification(event.data.messageId, result));
-    if (result.label === "interested" || result.label === "question") {
+    if (result.label === "interested" || result.label === "question" || result.model === "rules" && result.label === "other") {
       await step.sendEvent("alert", humanAttentionNeeded.create({ messageId: event.data.messageId, label: result.label, opportunityId }));
     }
     return result;

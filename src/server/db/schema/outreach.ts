@@ -86,6 +86,8 @@ export const prospects = pgTable(
       model?: string;
       fitScore?: number;
       fitReason?: string;
+      /** Emails written outside the app (e.g. in Claude chat) and imported with the CSV. Used instead of AI drafting. */
+      preparedEmails?: { step: number; subject: string; body: string }[];
     }>(),
     emailVerified: boolean("email_verified").notNull().default(false),
     source: text("source"),
@@ -270,4 +272,43 @@ export const events = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("events_entity_idx").on(t.entityType, t.entityId), index("events_ws_created_idx").on(t.workspaceId, t.createdAt)],
+);
+
+/** One row per Claude API call: lets us show spend and enforce a hard monthly cap per client. */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: id(),
+    workspaceId: ws(),
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "cascade" }),
+    purpose: text("purpose").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    webSearches: integer("web_searches").notNull().default(0),
+    costMicros: integer("cost_micros").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ai_usage_client_month_idx").on(t.clientId, t.createdAt)],
+);
+
+/**
+ * Access keys for outside helpers (a Claude chat per client) to read and write ONE client's data
+ * through /api/agent/v1. Only a SHA-256 hash is stored; the key is shown once.
+ */
+export const agentKeys = pgTable(
+  "agent_keys",
+  {
+    id: id(),
+    workspaceId: ws(),
+    clientId: client(),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    prefix: text("prefix").notNull(),
+    createdBy: uuid("created_by"),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("agent_keys_hash_uq").on(t.tokenHash), index("agent_keys_client_idx").on(t.clientId)],
 );

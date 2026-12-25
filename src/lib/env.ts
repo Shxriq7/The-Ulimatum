@@ -77,8 +77,21 @@ export const config = {
     if (!k) throw new NotConfiguredError("Claude API", "ANTHROPIC_API_KEY");
     return k;
   },
+  /** Claude API is optional: without it, emails come pre-written in the CSV and replies are sorted by rules + a human. */
+  aiEnabled(): boolean {
+    return Boolean(e("ANTHROPIC_API_KEY"));
+  },
   aiModel(): string {
-    return e("AI_MODEL") ?? "claude-opus-5-5";
+    return e("AI_MODEL") ?? "claude-haiku-5-5";
+  },
+  /** Hard monthly AI spend cap per client, in USD. */
+  aiMonthlyCapUsd(): number {
+    const n = Number(e("AI_MONTHLY_CAP_USD") ?? "5");
+    return Number.isFinite(n) && n >= 0 ? n : 5;
+  },
+  /** Paid web search ($10 per 1,000) is off by default; research reads the prospect's own website for free. */
+  aiWebSearch(): boolean {
+    return e("AI_WEB_SEARCH") === "true";
   },
   /** Inngest Cloud needs an event key in production. Locally the Inngest dev server needs none. */
   inngestReady(): boolean {
@@ -107,7 +120,7 @@ export function serviceStatus(): ServiceStatus[] {
     { name: "Supabase auth", ok: has(config.supabase), detail: "Vercel → Storage → Supabase, or NEXT_PUBLIC_SUPABASE_URL + key.", required: true },
     { name: "Database", ok: has(config.databaseUrl), detail: "Postgres connection (POSTGRES_URL / DATABASE_URL).", required: true },
     { name: "Encryption key", ok: has(config.encryptionKey), detail: "ENCRYPTION_KEY for OAuth tokens at rest.", required: true },
-    { name: "Claude API", ok: has(config.anthropicKey), detail: "ANTHROPIC_API_KEY: research, drafting, reply triage.", required: true },
+    { name: "Claude API", ok: config.aiEnabled(), detail: "Optional, paid. Without it: import ready-written emails in the CSV, and label replies yourself (unsubscribes, bounces and out-of-office are caught automatically).", required: false },
     { name: "Background jobs", ok: config.inngestReady(), detail: "Inngest (Vercel Marketplace): scheduled sending + reply sync.", required: true },
     { name: "Gmail OAuth", ok: has(config.google), detail: "GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET to connect mailboxes.", required: false },
     { name: "Live sending", ok: config.sendingEnabled(), detail: "SENDING_ENABLED=true. Off = dry run, nothing leaves.", required: false },

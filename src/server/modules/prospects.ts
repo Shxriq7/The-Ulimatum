@@ -1,17 +1,18 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/server/db";
-import { parseCsv, domainFrom, EMAIL_RE } from "./csv";
+import { parseCsv, domainFrom, EMAIL_RE, preparedEmailsFrom } from "./csv";
 import { isSuppressed } from "./suppression";
 import { logEvent } from "./events";
 
-export type ImportResult = { imported: number; duplicates: number; invalid: number; suppressed: number; total: number };
+export type ImportResult = { imported: number; duplicates: number; invalid: number; suppressed: number; total: number; withEmails: number; updated: number };
 
 /** Import a CSV of prospects for one client. Dedupes by email per client, skips suppressed and invalid rows. */
 export async function importProspects(workspaceId: string, clientId: string, csv: string, source = "csv"): Promise<ImportResult> {
   const rows = parseCsv(csv);
   const d = db();
-  const result: ImportResult = { imported: 0, duplicates: 0, invalid: 0, suppressed: 0, total: rows.length };
+  const result: ImportResult = { imported: 0, duplicates: 0, invalid: 0, suppressed: 0, total: rows.length, withEmails: 0, updated: 0 };
+  const inDb = new Set<string>();
   const seen = new Set<string>();
 
   const emails = rows.map((r) => r.email?.toLowerCase()).filter(Boolean) as string[];
@@ -21,12 +22,24 @@ export async function importProspects(workspaceId: string, clientId: string, csv
         .from(schema.prospects)
         .where(and(eq(schema.prospects.clientId, clientId), inArray(schema.prospects.email, emails)))
     : [];
-  existing.forEach((e) => seen.add(e.email));
+  existing.forEach((e) => { seen.add(e.email); inDb.add(e.email); });
 
   for (const r of rows) {
     const email = r.email?.toLowerCase();
     if (!email || !EMAIL_RE.test(email)) { result.invalid++; continue; }
-    if (seen.has(email)) { result.duplicates++; continue; }
+    const prepared = preparedEmailsFrom(r);
+    if (seen.has(email)) {
+      // Re-importing a known prospect with written emails attaches them (so you can import contacts first, emails later).
+      if (inDb.has(email) && prepared.length) {
+        await d
+          .update(schema.prospects)
+          .set({ research: sql`coalesce(${schema.prospects.research}, '{}'::jsonb) || ${JSON.stringify({ preparedEmails: prepared })}::jsonb` })
+          .where(and(eq(schema.prospects.clientId, clientId), eq(schema.prospects.email, email)));
+        inDb.delete(email);
+        result.updated++;
+      } else result.duplicates++;
+      continue;
+    }
     seen.add(email);
     if (await isSuppressed(workspaceId, clientId, email)) { result.suppressed++; continue; }
 
@@ -62,9 +75,10 @@ export async function importProspects(workspaceId: string, clientId: string, csv
       title: r.title || null,
       linkedinUrl: r.linkedinUrl || null,
       source,
-      research: r.notes ? { summary: r.notes } : null,
+      research: r.notes || prepared.length ? { ...(r.notes ? { summary: r.notes } : {}), ...(prepared.length ? { preparedEmails: prepared } : {}) } : null,
     }).onConflictDoNothing();
     result.imported++;
+    if (prepared.length) result.withEmails++;
   }
   await logEvent({ workspaceId, clientId, entityType: "client", entityId: clientId, type: "prospects.imported", payload: result });
   return result;

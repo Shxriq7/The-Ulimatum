@@ -44,7 +44,7 @@ export async function classifyReply(input: {
   originalBody?: string | null;
   replyBody: string;
   clientOffer?: string | null;
-}): Promise<ReplyClassification & { model: string }> {
+}): Promise<ReplyClassification & { model: string; usage?: import("./draft").TokenUsage | null }> {
   const m = model();
   const res = await anthropic().messages.parse({
     model: m,
@@ -66,9 +66,16 @@ export async function classifyReply(input: {
     ],
   });
 
+  const usage = {
+    input_tokens: res.usage.input_tokens,
+    output_tokens: res.usage.output_tokens,
+    cache_creation_input_tokens: res.usage.cache_creation_input_tokens ?? 0,
+    cache_read_input_tokens: res.usage.cache_read_input_tokens ?? 0,
+    server_tool_use: { web_search_requests: 0 },
+  };
   if (res.stop_reason === "refusal" || !res.parsed_output) {
     // Fail safe: a human looks at it.
-    return { label: "other", confidence: 0, reasoning: `Model did not classify (stop_reason=${res.stop_reason}).`, referral: null, returnDate: null, suggestedReply: null, model: m };
+    return { label: "other", confidence: 0, reasoning: `Model did not classify (stop_reason=${res.stop_reason}).`, referral: null, returnDate: null, suggestedReply: null, model: m, usage };
   }
-  return { ...res.parsed_output, model: m };
+  return { ...res.parsed_output, model: m, usage };
 }

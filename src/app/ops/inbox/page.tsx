@@ -70,7 +70,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/ops/inbox"
               </CardTitle>
               <CardDescription>
                 {client} · {p.title ? `${p.title} · ` : ""}{m.fromEmail} · {m.receivedAt?.toLocaleString("en-GB", { timeZone: "Asia/Dubai" })}
-                {label?.reasoning && <span className="block">AI: {label.reasoning}{typeof label.confidence === "number" ? ` (${Math.round(label.confidence * 100)}%)` : ""}</span>}
+                {label?.reasoning && <span className="block">{label.classifiedBy === "rules" ? "Auto" : label.classifiedBy?.startsWith("human") ? "You" : "AI"}: {label.reasoning}{typeof label.confidence === "number" ? ` (${Math.round(label.confidence * 100)}%)` : ""}</span>}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">

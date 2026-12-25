@@ -29,6 +29,34 @@
       "when": 1798194574890,
       "tag": "20261225102934_invites_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798195917187,
+      "tag": "20261225105157_ai_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798195975900,
+      "tag": "20261225105255_ai_usage_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798196247150,
+      "tag": "20261225105727_agent_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798196247919,
+      "tag": "20261225105727_agent_keys_rls",
+      "breakpoints": true
     }
   ]
 }

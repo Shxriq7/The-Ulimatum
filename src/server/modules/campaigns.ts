@@ -2,7 +2,13 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 import { researchAndDraft } from "@/server/integrations/ai/draft";
+import { config } from "@/lib/env";
+import { fetchSiteText } from "@/server/integrations/web/site-text";
+import { assertUnderCap, recordUsage, SpendCapReached } from "./ai-usage";
+
 import { logEvent } from "./events";
+
+class PrepBlocked extends Error {}
 
 const d = () => db();
 
@@ -51,9 +57,9 @@ export async function enrollmentsNeedingPrep(campaignId: string, limit = 500) {
  * Research + draft the whole sequence for one enrollment and save drafts.
  * Never touches a step whose message is already approved or sent.
  */
-export async function prepEnrollment(enrollmentId: string) {
+export async function prepEnrollment(enrollmentId: string): Promise<boolean> {
   const e = await d().query.enrollments.findFirst({ where: eq(schema.enrollments.id, enrollmentId) });
-  if (!e) return;
+  if (!e) return false;
   await d().update(schema.enrollments).set({ prepStatus: "researching", prepError: null }).where(eq(schema.enrollments.id, e.id));
   try {
     const [campaign, client, prospect, steps] = await Promise.all([
@@ -67,33 +73,45 @@ export async function prepEnrollment(enrollmentId: string) {
     const company = prospect.companyId ? await d().query.companies.findFirst({ where: eq(schema.companies.id, prospect.companyId) }) : null;
     const mailbox = e.mailboxId ? await d().query.mailboxes.findFirst({ where: eq(schema.mailboxes.id, e.mailboxId) }) : null;
 
-    const out = await researchAndDraft({
-      client: { name: client.name, website: client.website, offer: client.offer, icp: client.icp },
-      campaign: { name: campaign.name, brief: campaign.brief },
-      steps,
-      prospect: { email: prospect.email, firstName: prospect.firstName, lastName: prospect.lastName, title: prospect.title, linkedinUrl: prospect.linkedinUrl, notes: prospect.research?.summary },
-      company,
-      senderName: mailbox?.displayName,
-    });
+    // Emails written outside the app (imported with the CSV) win: no AI call, no cost.
+    let emails: { step: number; subject: string; body: string }[] | undefined = prospect.research?.preparedEmails;
+    if (!emails?.length) {
+      if (!config.aiEnabled()) {
+        throw new PrepBlocked("No written emails for this prospect. Re-import the CSV with subject1/body1, subject2/body2… columns (or add a Claude API key).");
+      }
+      await assertUnderCap(e.clientId);
+      const website = await fetchSiteText(company?.domain);
+      const out = await researchAndDraft({
+        client: { name: client.name, website: client.website, offer: client.offer, icp: client.icp },
+        campaign: { name: campaign.name, brief: campaign.brief },
+        steps,
+        prospect: { email: prospect.email, firstName: prospect.firstName, lastName: prospect.lastName, title: prospect.title, linkedinUrl: prospect.linkedinUrl, notes: prospect.research?.summary },
+        company,
+        senderName: mailbox?.displayName,
+        website,
+      }, { webSearch: config.aiWebSearch() });
+      await recordUsage({ workspaceId: e.workspaceId, clientId: e.clientId, purpose: "draft", model: out.model, usage: out.usage });
 
-    await d()
-      .update(schema.prospects)
-      .set({
-        research: {
-          summary: out.research.summary,
-          personalizationHooks: out.research.personalizationHooks,
-          sources: out.research.sources,
-          researchedAt: new Date().toISOString(),
-          model: out.model,
-          fitScore: out.research.fitScore,
-          fitReason: out.research.fitReason,
-        },
-      })
-      .where(eq(schema.prospects.id, prospect.id));
+      await d()
+        .update(schema.prospects)
+        .set({
+          research: {
+            summary: out.research.summary,
+            personalizationHooks: out.research.personalizationHooks,
+            sources: out.research.sources,
+            researchedAt: new Date().toISOString(),
+            model: out.model,
+            fitScore: out.research.fitScore,
+            fitReason: out.research.fitReason,
+          },
+        })
+        .where(eq(schema.prospects.id, prospect.id));
+      emails = out.emails;
+    }
 
-    const firstSubject = out.emails.find((x) => x.step === 1)?.subject ?? "";
+    const firstSubject = emails.find((x) => x.step === 1)?.subject ?? "";
     for (const step of steps) {
-      const email = out.emails.find((x) => x.step === step.stepNumber);
+      const email = emails.find((x) => x.step === step.stepNumber);
       if (!email) continue;
       const key = `${e.id}:${step.stepNumber}`;
       const subject = step.stepNumber > 1 && step.sameThread ? `Re: ${firstSubject.replace(/^re:\s*/i, "")}` : email.subject;
@@ -111,9 +129,12 @@ export async function prepEnrollment(enrollmentId: string) {
         });
     }
     await d().update(schema.enrollments).set({ prepStatus: "drafted" }).where(eq(schema.enrollments.id, e.id));
+    return true;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await d().update(schema.enrollments).set({ prepStatus: "error", prepError: message.slice(0, 500) }).where(eq(schema.enrollments.id, e.id));
+    // Budget or missing copy: retrying won't help, so don't burn job runs on it.
+    if (err instanceof PrepBlocked || err instanceof SpendCapReached) return false;
     throw err;
   }
 }
