@@ -5,7 +5,7 @@ research, drafting, and sorting replies. The app does everything else: sending o
 unsubscribes, bounces, and the client portal. **Nothing the chat writes is emailed until you approve and launch it in the console.**
 
 ## One-time setup per client (you, about 5 minutes)
-1. Ops → Clients → the client → **Client portal access**: invite them. They answer the guided setup and it lands in **Offer** and **ICP**
+1. Ops → Clients → the client → **Client portal access** → **Create invite link**, and send it on WhatsApp. They choose a password, answer the guided setup, and it lands in **Offer** and **ICP**
    (the chat writes from these). Or fill those in yourself, and they can check them later.
 2. Import prospects (CSV), create a campaign, write the brief, click **Enroll all prospects**.
 3. Same client page → **Chat connection** → **Create key**. Copy the key (shown once).

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/server/auth/supabase-server";
+import { safePath } from "@/lib/safe-path";
 import { onSignedIn, homeFor } from "@/server/auth/bootstrap";
 
 /** Magic-link return URL: exchange the code, provision access, route to the right home. */
@@ -19,12 +20,5 @@ export async function GET(req: NextRequest) {
 
   await onSignedIn(data.user);
   const home = await homeFor(data.user.id);
-  return to(home.startsWith("/login") ? home : (safePath(req.nextUrl.searchParams.get("next"), req.url) ?? home));
-}
-
-/** Only paths on this site: "//evil.com" and "/\evil.com" both resolve elsewhere. */
-function safePath(next: string | null, base: string): string | null {
-  if (!next?.startsWith("/")) return null;
-  const u = new URL(next, base);
-  return u.origin === new URL(base).origin ? u.pathname + u.search : null;
+  return to(home.startsWith("/login") ? home : (safePath(req.nextUrl.searchParams.get("next")) ?? home));
 }

@@ -11,9 +11,12 @@ import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDraf
 import { queuePrep } from "@/server/jobs/dispatch";
 import { sendManualReply } from "@/server/modules/replies";
 import { suppress } from "@/server/modules/suppression";
+import { createAccessLink, revokeAccessLink, removePortalUser, hasPortalLogin } from "@/server/modules/access-links";
+import { supabaseAdmin } from "@/server/auth/admin";
 import { logEvent } from "@/server/modules/events";
 
 export type ActionState = { ok?: boolean; message?: string };
+export type LinkState = ActionState & { url?: string };
 
 const lines = (v: FormDataEntryValue | null) =>
   String(v ?? "").split(/\n|,/).map((s) => s.trim()).filter(Boolean);
@@ -95,18 +98,32 @@ export async function importProspectsAction(_: ActionState, form: FormData): Pro
   }
 }
 
-export async function inviteClientUser(_: ActionState, form: FormData): Promise<ActionState> {
+/** Creates a link to copy into WhatsApp. With a userId it resets that person's password instead of adding someone. */
+export async function createAccessLinkAction(_: LinkState, form: FormData): Promise<LinkState> {
   try {
     const { workspaceId, user } = await requireOperator();
+    config.supabaseAdminKey(); // fail here, not on the client's phone
     const clientId = String(form.get("clientId"));
     await assertClientInWorkspace(clientId, workspaceId);
-    const email = z.email().parse(String(form.get("email") ?? "").trim().toLowerCase());
-    await db().insert(schema.invites).values({ workspaceId, clientId, email, invitedBy: user.id });
+    const token = await createAccessLink({ workspaceId, clientId }, user.id, str(form.get("userId")));
     revalidatePath(`/ops/clients/${clientId}`);
-    return { ok: true, message: `Invited ${email}. They sign in at /login with that email.` };
+    return { ok: true, url: `${config.appUrl()}/join/${token}` };
   } catch (e) {
     return fail(e);
   }
+}
+
+export async function revokeAccessLinkAction(form: FormData) {
+  const { workspaceId } = await requireOperator();
+  await revokeAccessLink(workspaceId, z.uuid().parse(form.get("linkId")));
+  revalidatePath(`/ops/clients/${String(form.get("clientId"))}`);
+}
+
+export async function removePortalUserAction(form: FormData) {
+  const { workspaceId, user } = await requireOperator();
+  const clientId = z.uuid().parse(form.get("clientId"));
+  await removePortalUser({ workspaceId, clientId }, z.uuid().parse(form.get("userId")), user.id, supabaseAdmin());
+  revalidatePath(`/ops/clients/${clientId}`);
 }
 
 export async function inviteOperator(_: ActionState, form: FormData): Promise<ActionState> {
@@ -115,6 +132,8 @@ export async function inviteOperator(_: ActionState, form: FormData): Promise<Ac
     if (role === "operator") throw new Error("Only owners and admins can invite teammates.");
     const email = z.email().parse(String(form.get("email") ?? "").trim().toLowerCase());
     const r = z.enum(["admin", "operator"]).parse(String(form.get("role") ?? "operator"));
+    // Client logins made from a link never proved they own the email, so they must not become staff.
+    if (await hasPortalLogin(email)) throw new Error("That email already has a client login. Use a different email for a teammate.");
     await db().insert(schema.invites).values({ workspaceId, email, role: r, invitedBy: user.id });
     revalidatePath("/ops/settings");
     return { ok: true, message: `Invited ${email}.` };
