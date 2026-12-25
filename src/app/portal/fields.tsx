@@ -55,7 +55,7 @@ export function StepFields({ step, ...p }: FieldProps & { step: StepId }) {
           <ChipsField {...p} field="industries" label="What kind of business?" options={SUGGEST.industries} addLabel="Add another kind" />
           <ChipsField {...p} field="roles" label="Who makes the decision?" options={SUGGEST.roles} addLabel="Add another role" />
           <ChipsField {...p} field="companySizes" label="How big are they?" optional options={SUGGEST.companySizes} />
-          <LinesField {...p} field="qualificationCriteria" label="What makes a lead worth your time?" hint="One per line." optional rows={3} placeholder={"Opening a new location this year\nBudget over AED 100,000"} />
+          <LinesField {...p} field="qualificationCriteria" label="What makes an opportunity worth your time?" hint="One per line." optional rows={3} placeholder={"Opening a new location this year\nBudget over AED 100,000"} />
         </>
       );
     case "proof":

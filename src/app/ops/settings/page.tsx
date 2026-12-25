@@ -6,6 +6,7 @@ import { db, schema } from "@/server/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { PageHeader } from "@/components/page-header";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { inviteOperator, addSuppression } from "../actions";
 
@@ -22,7 +23,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Settings</h1>
+      <PageHeader title="Settings" />
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>Team</CardTitle><CardDescription>Agency staff with access to the console. You are {role}.</CardDescription></CardHeader>
@@ -47,12 +48,12 @@ export default async function SettingsPage() {
               <div className="flex gap-2"><Input name="value" placeholder="email@x.com or domain.com" required /><SubmitButton size="sm" variant="secondary">Add</SubmitButton></div>
             </ActionForm>
             <div className="max-h-72 overflow-y-auto">
-              {suppressions.map((s) => <p key={s.id} className="border-t py-1">{s.email ?? s.domain} <span className="text-muted-foreground">· {s.reason}</span></p>)}
+              {suppressions.map((s) => <p key={s.id} className="border-t py-2 break-words">{s.email ?? s.domain} <span className="text-muted-foreground">· {s.reason}</span></p>)}
             </div>
           </CardContent>
         </Card>
       </div>
-      <p className="text-sm text-muted-foreground">Service connections: <Link href="/setup" className="underline">system status</Link>.</p>
+      <p className="text-sm text-muted-foreground">Service connections: <Link href="/setup" className="font-semibold text-primary underline underline-offset-4">system status</Link>.</p>
     </div>
   );
 }

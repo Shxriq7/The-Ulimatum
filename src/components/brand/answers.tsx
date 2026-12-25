@@ -18,14 +18,14 @@ export function Answers({ className }: { className?: string }) {
   return (
     <div
       role="img"
-      aria-label="A wall of answers such as no, not now and out of office. One is lit up: Yes, let's talk."
+      aria-label="A wall of answers such as no, not now and out of office. One is lit up: Yes, let’s talk."
       className={cn("@container absolute inset-0 flex flex-col items-center justify-center gap-[0.35em] overflow-hidden bg-primary select-none", className)}
     >
       {ROWS.map((row, i) => (
         <div key={i} aria-hidden className="display flex items-center gap-[0.7em] whitespace-nowrap text-[clamp(1.6rem,8cqw,4.25rem)] font-bold leading-[1.15] text-white/20">
           {row.map((word, j) =>
             word === "YES" ? (
-              <span key={j} className="rounded-full bg-yes px-[0.6em] py-[0.12em] text-foreground">Yes, let&apos;s talk</span>
+              <span key={j} className="rounded-full bg-yes px-[0.6em] py-[0.12em] text-foreground">Yes, let’s talk</span>
             ) : (
               <span key={j}>{word}</span>
             ),

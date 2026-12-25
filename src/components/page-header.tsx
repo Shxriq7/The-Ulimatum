@@ -33,5 +33,5 @@ export function Stat({ label, value, sub }: { label: string; value: number; sub?
 
 /** Joins <Stat> cells into one ruled strip. */
 export function StatStrip({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={`grid gap-px overflow-hidden rounded-xl border bg-border ${className ?? ""}`}>{children}</div>;
+  return <div className={`grid gap-px overflow-hidden rounded-xl border bg-border max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 ${className ?? ""}`}>{children}</div>;
 }

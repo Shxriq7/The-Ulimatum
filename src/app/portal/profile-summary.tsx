@@ -2,7 +2,7 @@ import Link from "next/link";
 import { isEmpty, STEPS, type FieldName, type Profile } from "@/lib/profile";
 
 const LABELS: Record<FieldName, string> = {
-  name: "Company", website: "Website", about: "About", summary: "What you sell", valueProps: "Why customers choose you", callToAction: "Next step for a lead",
+  name: "Company", website: "Website", about: "About", summary: "What you sell", valueProps: "Why customers choose you", callToAction: "Next step for an opportunity",
   markets: "Where", industries: "Kinds of business", roles: "Decision makers", companySizes: "Company size", qualificationCriteria: "Worth your time if",
   proofPoints: "Results and credentials", tone: "How you sound", avoid: "Never say", exclusions: "Kinds to avoid", doNotContact: "Leave alone",
 };

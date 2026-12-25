@@ -38,7 +38,7 @@ export default function Home() {
             </div>
             <p className="text-sm text-white/80">By invitation while we work with our first clients in the UAE.</p>
           </div>
-          <div className="relative -mx-5 h-80 overflow-hidden sm:h-96 lg:mx-0 lg:-mr-10 lg:h-full lg:min-h-[30rem]"><Answers /></div>
+          <div className="relative -mx-5 h-80 overflow-hidden lg:mask-l-from-75% sm:h-96 lg:mx-0 lg:-mr-10 lg:h-full lg:min-h-[30rem]"><Answers /></div>
         </div>
       </div>
 

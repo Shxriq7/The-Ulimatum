@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { requireOperator } from "@/server/auth/session";
@@ -12,6 +11,7 @@ import { Select } from "@/components/ui/select";
 import { Label, Hint } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { PageHeader, Stat, StatStrip } from "@/components/page-header";
 import { StageBadge } from "@/components/stage-badge";
 import {
   updateCampaign, addStep, removeLastStep, enrollAll, generateDrafts, approveAll, launch, pause, saveDraft, regenerateDraft, removeEnrollment,
@@ -57,11 +57,10 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link href={`/ops/clients/${c.clientId}`} className="text-sm text-muted-foreground">← {client?.name}</Link>
-          <h1 className="flex items-center gap-3 text-2xl font-semibold">{c.name} <StageBadge value={c.status} /></h1>
-        </div>
+      <PageHeader
+        back={{ href: `/ops/clients/${c.clientId}`, label: client?.name ?? "Client" }}
+        title={<>{c.name} <StageBadge value={c.status} /></>}
+        actions={
         <div className="flex gap-2">
           {c.status === "active" ? (
             <form action={pause}><input type="hidden" name="campaignId" value={c.id} /><Button variant="outline">Pause</Button></form>
@@ -72,18 +71,19 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
             </ActionForm>
           )}
         </div>
-      </div>
+        }
+      />
 
       {/* Pipeline steps */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Step n={1} title="Enrolled" value={enrolled} />
-        <Step n={2} title="Drafted" value={prep.drafted ?? 0} sub={prep.researching ? `${prep.researching} in progress` : prep.error ? `${prep.error} failed` : undefined} />
-        <Step n={3} title="Approved" value={msgs.approved ?? 0} sub={msgs.draft ? `${msgs.draft} to review` : undefined} />
-        <Step n={4} title="Sent" value={msgs.sent ?? 0} />
-        <Step n={5} title="Needs check" value={msgs.uncertain ?? 0} />
-      </div>
+      <StatStrip className="grid-cols-2 sm:grid-cols-5">
+        <Stat label="Enrolled" value={enrolled} />
+        <Stat label="Drafted" value={prep.drafted ?? 0} sub={prep.researching ? `${prep.researching} in progress` : prep.error ? `${prep.error} failed` : undefined} />
+        <Stat label="Approved" value={msgs.approved ?? 0} sub={msgs.draft ? `${msgs.draft} to review` : undefined} />
+        <Stat label="Sent" value={msgs.sent ?? 0} />
+        <Stat label="Needs check" value={msgs.uncertain ?? 0} />
+      </StatStrip>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-4">
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
@@ -114,7 +114,7 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
                     </summary>
                     {e.prepError && <p className="mb-2 text-xs text-destructive">{e.prepError}</p>}
                     {p.research?.summary && (
-                      <div className="mb-3 rounded-md bg-muted p-3 text-xs">
+                      <div className="mb-3 rounded-lg bg-muted p-3 text-sm">
                         <p>{p.research.summary}</p>
                         {p.research.fitReason && <p className="mt-1 text-muted-foreground">Fit: {p.research.fitReason}</p>}
                         {!!p.research.sources?.length && (
@@ -124,7 +124,7 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
                     )}
                     <div className="flex flex-col gap-3">
                       {mine.map((m) => (
-                        <ActionForm key={m.id} action={saveDraft} className="gap-2 rounded-md border p-2">
+                        <ActionForm key={m.id} action={saveDraft} className="gap-2 rounded-lg border p-3">
                           <input type="hidden" name="messageId" value={m.id} />
                           <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span>Step {m.stepNumber}{m.stepNumber! > 1 ? ` · ${steps.find((s) => s.stepNumber === m.stepNumber)?.delayDays ?? "?"} days later if no reply` : ""}</span>
@@ -164,7 +164,7 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
                 <Label>Name<Input name="name" defaultValue={c.name} /></Label>
                 <Label>Brief for the AI<Hint>Angle, audience, what to avoid, a link if any. Drafts are written from this + the client&apos;s offer.</Hint><Textarea name="brief" rows={6} defaultValue={c.brief ?? ""} /></Label>
                 <Label>Send from
-                  <Select name="mailboxId" defaultValue={c.mailboxId ?? ""}>
+                  <Select name="mailboxId" defaultValue={c.mailboxId ?? ""} className="normal-case">
                     <option value="">First connected mailbox</option>
                     {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}
                   </Select>
@@ -203,17 +203,5 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
         </div>
       </div>
     </div>
-  );
-}
-
-function Step({ n, title, value, sub }: { n: number; title: string; value: number; sub?: string }) {
-  return (
-    <Card>
-      <CardContent className="pt-4">
-        <p className="text-xs text-muted-foreground">{n}. {title}</p>
-        <p className="text-2xl font-semibold">{value}</p>
-        {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
-      </CardContent>
-    </Card>
   );
 }
