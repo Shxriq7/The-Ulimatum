@@ -14,7 +14,7 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         destructive: "bg-destructive text-white hover:bg-destructive/90",
       },
-      size: { default: "h-11 px-5 sm:h-10", sm: "h-11 px-3.5 sm:h-9", lg: "h-12 px-6 text-base" },
+      size: { default: "h-11 px-5", sm: "h-11 px-3.5 sm:h-9", lg: "h-12 px-6 text-base" },
     },
     defaultVariants: { variant: "default", size: "default" },
   },
