@@ -11,12 +11,18 @@ import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDraf
 import { queuePrep } from "@/server/jobs/dispatch";
 import { sendManualReply } from "@/server/modules/replies";
 import { suppress } from "@/server/modules/suppression";
+import { createAccessLink, revokeAccessLink, removePortalUser, hasPortalLogin } from "@/server/modules/access-links";
+import { supabaseAdmin } from "@/server/auth/admin";
 import { logEvent } from "@/server/modules/events";
 
 export type ActionState = { ok?: boolean; message?: string };
+export type LinkState = ActionState & { url?: string };
 
 const lines = (v: FormDataEntryValue | null) =>
   String(v ?? "").split(/\n|,/).map((s) => s.trim()).filter(Boolean);
+/** One per line. For answers that may contain commas ("AED 5,000 a month"). */
+const rows = (v: FormDataEntryValue | null) =>
+  String(v ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
 const str = (v: FormDataEntryValue | null) => (String(v ?? "").trim() || null);
 const fail = (err: unknown): ActionState => ({ ok: false, message: err instanceof Error ? err.message : String(err) });
 
@@ -35,6 +41,11 @@ export async function updateClient(_: ActionState, form: FormData): Promise<Acti
     const { workspaceId } = await requireOperator();
     const id = String(form.get("clientId"));
     await assertClientInWorkspace(id, workspaceId);
+    // The client edits the same answers in their portal. Never overwrite something newer than what this form loaded.
+    const [now] = await db().select({ at: schema.clients.updatedAt }).from(schema.clients).where(and(eq(schema.clients.id, id), eq(schema.clients.workspaceId, workspaceId)));
+    if (String(now.at.getTime()) !== String(form.get("loadedAt"))) {
+      return { ok: false, message: "Not saved: the client changed their details after you opened this page. Copy your edits, reload, and apply them again." };
+    }
     await db()
       .update(schema.clients)
       .set({
@@ -42,22 +53,24 @@ export async function updateClient(_: ActionState, form: FormData): Promise<Acti
         website: str(form.get("website")),
         status: (str(form.get("status")) as typeof schema.clients.$inferInsert.status) ?? undefined,
         offer: {
+          about: str(form.get("about")) ?? undefined,
           summary: str(form.get("offerSummary")) ?? undefined,
-          valueProps: lines(form.get("valueProps")),
-          proofPoints: lines(form.get("proofPoints")),
+          valueProps: rows(form.get("valueProps")),
+          proofPoints: rows(form.get("proofPoints")),
           callToAction: str(form.get("callToAction")) ?? undefined,
           tone: str(form.get("tone")) ?? undefined,
+          avoid: rows(form.get("avoid")),
         },
         icp: {
           markets: lines(form.get("markets")),
           industries: lines(form.get("industries")),
           companySizes: lines(form.get("companySizes")),
           roles: lines(form.get("roles")),
-          exclusions: lines(form.get("exclusions")),
-          qualificationCriteria: lines(form.get("qualificationCriteria")),
+          exclusions: rows(form.get("exclusions")),
+          qualificationCriteria: rows(form.get("qualificationCriteria")),
         },
       })
-      .where(eq(schema.clients.id, id));
+      .where(and(eq(schema.clients.id, id), eq(schema.clients.workspaceId, workspaceId)));
     revalidatePath(`/ops/clients/${id}`);
     return { ok: true, message: "Saved." };
   } catch (e) {
@@ -85,18 +98,32 @@ export async function importProspectsAction(_: ActionState, form: FormData): Pro
   }
 }
 
-export async function inviteClientUser(_: ActionState, form: FormData): Promise<ActionState> {
+/** Creates a link to copy into WhatsApp. With a userId it resets that person's password instead of adding someone. */
+export async function createAccessLinkAction(_: LinkState, form: FormData): Promise<LinkState> {
   try {
     const { workspaceId, user } = await requireOperator();
+    config.supabaseAdminKey(); // fail here, not on the client's phone
     const clientId = String(form.get("clientId"));
     await assertClientInWorkspace(clientId, workspaceId);
-    const email = z.email().parse(String(form.get("email") ?? "").trim().toLowerCase());
-    await db().insert(schema.invites).values({ workspaceId, clientId, email, invitedBy: user.id });
+    const token = await createAccessLink({ workspaceId, clientId }, user.id, str(form.get("userId")));
     revalidatePath(`/ops/clients/${clientId}`);
-    return { ok: true, message: `Invited ${email}. They sign in at /login with that email.` };
+    return { ok: true, url: `${config.appUrl()}/join/${token}` };
   } catch (e) {
     return fail(e);
   }
+}
+
+export async function revokeAccessLinkAction(form: FormData) {
+  const { workspaceId } = await requireOperator();
+  await revokeAccessLink(workspaceId, z.uuid().parse(form.get("linkId")));
+  revalidatePath(`/ops/clients/${String(form.get("clientId"))}`);
+}
+
+export async function removePortalUserAction(form: FormData) {
+  const { workspaceId, user } = await requireOperator();
+  const clientId = z.uuid().parse(form.get("clientId"));
+  await removePortalUser({ workspaceId, clientId }, z.uuid().parse(form.get("userId")), user.id, supabaseAdmin());
+  revalidatePath(`/ops/clients/${clientId}`);
 }
 
 export async function inviteOperator(_: ActionState, form: FormData): Promise<ActionState> {
@@ -105,6 +132,8 @@ export async function inviteOperator(_: ActionState, form: FormData): Promise<Ac
     if (role === "operator") throw new Error("Only owners and admins can invite teammates.");
     const email = z.email().parse(String(form.get("email") ?? "").trim().toLowerCase());
     const r = z.enum(["admin", "operator"]).parse(String(form.get("role") ?? "operator"));
+    // Client logins made from a link never proved they own the email, so they must not become staff.
+    if (await hasPortalLogin(email)) throw new Error("That email already has a client login. Use a different email for a teammate.");
     await db().insert(schema.invites).values({ workspaceId, email, role: r, invitedBy: user.id });
     revalidatePath("/ops/settings");
     return { ok: true, message: `Invited ${email}.` };

@@ -1,16 +1,12 @@
 "use client";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
-export default function OpsError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function PortalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <div className="mx-auto flex max-w-lg flex-col gap-3 py-16">
-      <h1 className="text-xl font-semibold">Something isn&apos;t set up yet</h1>
-      <p className="text-sm text-muted-foreground">{error.message || "An error occurred."}</p>
-      <div className="flex gap-2">
-        <Button onClick={reset} variant="outline">Try again</Button>
-        <Button asChild><Link href="/setup">Check system status</Link></Button>
-      </div>
-    </div>
+    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-4 px-5 py-16">
+      <h1 className="text-3xl font-bold tracking-tight">This page didn&apos;t load</h1>
+      <p className="text-base text-muted-foreground">Your saved answers and leads are safe. Try again, and if it keeps happening, tell the person you work with.</p>
+      <Button onClick={reset} className="h-12 self-start px-6 text-base">Try again</Button>
+    </main>
   );
 }
