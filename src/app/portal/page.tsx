@@ -7,6 +7,8 @@ import { requireClientUser } from "@/server/auth/session";
 import { db, schema } from "@/server/db";
 import { cn } from "@/lib/utils";
 import { StageBadge } from "@/components/stage-badge";
+import { InstallCard } from "./install-card";
+import { RefreshOnReturn } from "./refresh-on-return";
 import { PortalShell } from "./shell";
 
 export const metadata: Metadata = { title: "Your opportunities" };
@@ -53,6 +55,7 @@ export default async function PortalPage() {
         </div>
       }
     >
+      <RefreshOnReturn />
       {!client.completedAt && (
         <p className="rounded-xl bg-secondary p-4 text-base">
           We filled in your details to get started. <Link href="/portal/setup" className="font-semibold text-primary underline underline-offset-4">Check they&apos;re right</Link>
@@ -91,6 +94,8 @@ export default async function PortalPage() {
           </ol>
         </section>
       )}
+
+      <InstallCard dismissible />
 
       {campaigns.length > 0 && (
         <section className="flex flex-col gap-2">

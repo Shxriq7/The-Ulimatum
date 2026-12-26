@@ -52,7 +52,11 @@ export async function requireClientUser() {
     .from(schema.clientUsers)
     .where(eq(schema.clientUsers.userId, user.id))
     .limit(1);
-  if (!link) redirect("/login?error=no_access");
+  if (!link) {
+    // The installed app opens /portal for everyone, so send staff on to their console.
+    const [staff] = await db().select({ id: schema.workspaceMembers.id }).from(schema.workspaceMembers).where(eq(schema.workspaceMembers.userId, user.id)).limit(1);
+    redirect(staff ? "/ops" : "/login?error=no_access");
+  }
   return { user, clientId: link.clientId, workspaceId: link.workspaceId };
 }
 

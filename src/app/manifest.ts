@@ -6,7 +6,10 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "The Ultimatum",
     short_name: "Ultimatum",
     description: "Qualified B2B opportunities, not contact lists.",
-    start_url: "/login",
+    // `id` keeps phones that already installed it on the same app. It must not change with start_url.
+    id: "/login",
+    start_url: "/portal",
+    scope: "/",
     display: "standalone",
     background_color: "#2016cc",
     theme_color: "#2016cc",
