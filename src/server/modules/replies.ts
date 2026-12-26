@@ -5,6 +5,7 @@ import { emailAddress, type InboundMessage } from "@/server/integrations/gmail/c
 import type { ReplyClassification } from "@/server/integrations/ai/classify-reply";
 import { suppress } from "./suppression";
 import { logEvent } from "./events";
+import { notifyNewOpportunity } from "./notifications";
 
 type Mailbox = typeof schema.mailboxes.$inferSelect;
 
@@ -116,6 +117,7 @@ export async function applyClassification(messageId: string, c: ReplyClassificat
       .onConflictDoNothing()
       .returning({ id: schema.opportunities.id });
     await logEvent({ workspaceId: reply.workspaceId, clientId: reply.clientId, entityType: "message", entityId: messageId, type: "reply.needs_human", payload: { label: c.label } });
+    await notifyNewOpportunity({ workspaceId: reply.workspaceId, clientId: reply.clientId, prospectId: reply.prospectId, question: c.label === "question" });
     return opp?.id ?? null;
   }
   return null;

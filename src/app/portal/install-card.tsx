@@ -53,7 +53,7 @@ export function InstallCard({ dismissible }: { dismissible?: boolean }) {
         <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary text-white"><Mark /></span>
         <div className="flex flex-col gap-1">
           <h2 className="text-xl font-bold tracking-tight">Keep this on your home screen</h2>
-          <p className="text-base text-muted-foreground">Open it like any other app and see who wants to talk.</p>
+          <p className="text-base text-muted-foreground">Open it like any other app. You can also turn on a notification for when someone wants to talk.</p>
         </div>
       </div>
       {how !== "prompt" && (

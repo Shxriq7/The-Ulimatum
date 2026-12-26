@@ -7,7 +7,9 @@ import { requireClientUser } from "@/server/auth/session";
 import { db, schema } from "@/server/db";
 import { cn } from "@/lib/utils";
 import { StageBadge } from "@/components/stage-badge";
+import { vapidPublicKey } from "@/server/modules/notifications";
 import { InstallCard } from "./install-card";
+import { NotifyCard } from "./notify-card";
 import { RefreshOnReturn } from "./refresh-on-return";
 import { PortalShell } from "./shell";
 
@@ -62,10 +64,12 @@ export default async function PortalPage() {
         </p>
       )}
 
+      <NotifyCard serverKey={vapidPublicKey()} dismissible />
+
       {opps.length > 0 && (
         <ul className="flex flex-col gap-4">
           {opps.map(({ o, p, company, reply, repliedAt }) => (
-            <li key={o.id} className="flex flex-col gap-4 rounded-xl border p-5">
+            <li key={o.id} id={`o-${o.id}`} className="scroll-mt-4 target:border-primary flex flex-col gap-4 rounded-xl border p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="text-xl font-bold tracking-tight break-words">{[p.firstName, p.lastName].filter(Boolean).join(" ") || p.email}</h2>

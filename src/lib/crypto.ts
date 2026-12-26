@@ -1,5 +1,5 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { config } from "./env";
 
 /**
@@ -25,4 +25,9 @@ export function decrypt(payload: string, k: Buffer = key()): string {
   const decipher = createDecipheriv("aes-256-gcm", k, Buffer.from(iv, "base64"));
   decipher.setAuthTag(Buffer.from(tag, "base64"));
   return Buffer.concat([decipher.update(Buffer.from(ct, "base64")), decipher.final()]).toString("utf8");
+}
+
+/** A separate 32-byte key for one purpose, so a new feature doesn't need another env var. Rotating ENCRYPTION_KEY rotates it too. */
+export function deriveKey(purpose: string): Buffer {
+  return Buffer.from(hkdfSync("sha256", key(), "", purpose, 32));
 }
