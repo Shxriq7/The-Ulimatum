@@ -130,3 +130,19 @@ export const accessLinks = pgTable(
   },
   (t) => [index("access_links_client_idx").on(t.clientId)],
 );
+
+/** One phone or browser where a portal user turned notifications on. Deleted when they turn them off, sign out, or the push service drops it. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("push_subscriptions_client_idx").on(t.clientId)],
+);

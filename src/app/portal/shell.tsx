@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/brand";
-import { signOut } from "./actions";
+import { SignOutButton } from "./sign-out-button";
 
 const NAV = [
   { href: "/portal", id: "opportunities", label: "Opportunities" },
@@ -16,7 +16,7 @@ export function PortalShell({ active, hero, children }: { active: "opportunities
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-5 pb-8 pt-4 lg:pb-12">
           <div className="flex flex-wrap items-center justify-between gap-x-6">
             <Wordmark />
-            <form action={signOut} className="sm:order-last"><button className="min-h-11 text-sm text-white/85 underline-offset-4 hover:underline">Sign out</button></form>
+            <SignOutButton />
             <nav aria-label="Portal" className="flex w-full gap-2 sm:ml-auto sm:w-auto">
               {NAV.map((n) => (
                 <Link

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { requireClientUser } from "@/server/auth/session";
 import { getProfile } from "@/server/modules/profile";
 import { ProfileSummary } from "../profile-summary";
+import { vapidPublicKey } from "@/server/modules/notifications";
+import { NotifyCard } from "../notify-card";
 import { InstallCard } from "../install-card";
 import { PortalShell } from "../shell";
 
@@ -23,6 +25,7 @@ export default async function ProfilePage() {
     >
       {!completedAt && <Link href="/portal/setup" className="self-start text-base font-semibold text-primary underline underline-offset-4">Finish the guided setup</Link>}
       <ProfileSummary profile={profile} />
+      <NotifyCard serverKey={vapidPublicKey()} />
       <InstallCard />
     </PortalShell>
   );

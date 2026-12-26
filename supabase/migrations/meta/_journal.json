@@ -92,6 +92,20 @@
       "when": 1798301471353,
       "tag": "20261226161111_autopilot",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798301969415,
+      "tag": "20261226161929_push_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798301969965,
+      "tag": "20261226161929_push_notifications_rls",
+      "breakpoints": true
     }
   ]
 }

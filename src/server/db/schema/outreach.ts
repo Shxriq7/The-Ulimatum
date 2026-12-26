@@ -239,6 +239,8 @@ export const opportunities = pgTable(
     ownerUserId: uuid("owner_user_id"),
     nextActionAt: timestamp("next_action_at", { withTimezone: true }),
     visibleToClient: boolean("visible_to_client").notNull().default(true),
+    /** Set once, when the phone notification goes out, so nobody is notified twice about the same person. */
+    clientNotifiedAt: timestamp("client_notified_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("opportunities_prospect_uq").on(t.prospectId), index("opportunities_client_stage_idx").on(t.clientId, t.stage)],
