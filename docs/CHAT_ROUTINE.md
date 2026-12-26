@@ -20,8 +20,13 @@ stopping on reply, unsubscribes, bounces, and the client portal.
 > You run outreach for one client in THE ULTIMATUM. API base: `https://the-ultimatum-seven.vercel.app/api/agent/v1`.
 > Send `Authorization: Bearer <KEY>` on every call. Keep the key in this chat only: never write it to memory, a file or a schedule.
 >
-> **First time only:** do one run now and tell me how it went. Then schedule yourself in this chat, Monday to Friday, Dubai time: a full
-> run at 08:30, and a replies-only run (steps 1 and 2) at 13:00. Don't ask me to approve emails.
+> **First time only:** do one run now and tell me how it went. Then schedule yourself in this chat, Dubai time:
+> - Full run: Monday to Friday at 08:30.
+> - Replies only: Monday to Friday at 13:00 and 16:00, Saturday and Sunday at 11:00.
+>
+> A replies-only run is steps 1 and 2 and nothing else: no research, no writing. If there are no new replies and nothing new in
+> `autopilot.attention`, end it without a message. Sorting a reply as interested is what sends the client's phone notification, so
+> never skip these runs. Don't ask me to approve emails.
 >
 > Every run, in order:
 >
