@@ -68,6 +68,10 @@ export const clients = pgTable(
     /** Guided setup in the portal: furthest step reached (index into STEPS in src/lib/profile.ts). */
     onboardingStep: integer("onboarding_step").notNull().default(0),
     onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
+    /** Set = emails that pass the automatic checks go out with nobody approving them. Moves to "now" on every resume. */
+    autopilotAt: timestamp("autopilot_at", { withTimezone: true }),
+    /** Why status is "paused", when the system or the client's chat paused it. */
+    pausedReason: text("paused_reason"),
     ...timestamps,
   },
   (t) => [index("clients_ws_idx").on(t.workspaceId)],

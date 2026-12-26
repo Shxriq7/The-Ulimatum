@@ -92,7 +92,7 @@ export default async function CampaignPage({ params }: PageProps<"/ops/campaigns
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle>Prospects & drafts</CardTitle>
-                <CardDescription>Review every email before launch. Edit freely: what you approve is exactly what gets sent.</CardDescription>
+                <CardDescription>{client?.autopilotAt ? "Autopilot is on: emails that pass the checks are approved for you. You can still edit one before it goes out." : "Review every email before launch. Edit freely: what you approve is exactly what gets sent."}</CardDescription>
               </div>
               <div className="flex flex-wrap gap-2">
                 <ActionForm action={enrollAll}><input type="hidden" name="campaignId" value={c.id} /><SubmitButton size="sm" variant="outline">Enroll all prospects</SubmitButton></ActionForm>

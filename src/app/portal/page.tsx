@@ -89,7 +89,7 @@ export default async function PortalPage() {
           <h2 className="text-xl font-bold tracking-tight">What happens next</h2>
           <ol className="flex flex-col divide-y border-y">
             <Next done={Boolean(client.completedAt)} title="You tell us about your business">You can <Link href="/portal/profile" className="font-semibold text-primary underline underline-offset-4">change your answers</Link> any time.</Next>
-            <Next done={sentCount > 0} title="We research companies and write to them">A person checks every email before it goes out.</Next>
+            <Next done={sentCount > 0} title="We research companies and write to them">Every email goes through automatic checks before it goes out.</Next>
             <Next title="Interested replies show up here">You&apos;ll see who they are and what they said.</Next>
           </ol>
         </section>

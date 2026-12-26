@@ -7,6 +7,8 @@ import { fetchSiteText } from "@/server/integrations/web/site-text";
 import { assertUnderCap, recordUsage, SpendCapReached } from "./ai-usage";
 
 import { logEvent } from "./events";
+import { checkEmails } from "./email-checks";
+import { refusedReason } from "./refused";
 
 class PrepBlocked extends Error {}
 
@@ -18,6 +20,28 @@ export async function getCampaign(workspaceId: string, campaignId: string) {
   });
   if (!c) throw new Error("Campaign not found");
   return c;
+}
+
+/** New campaign with the default sequence: opener + 2 follow-ups. */
+export async function createCampaign(workspaceId: string, clientId: string, name: string, brief: string | null = null) {
+  return d().transaction(async (tx) => {
+    const [c] = await tx.insert(schema.campaigns).values({ workspaceId, clientId, name, brief }).returning();
+    await tx.insert(schema.sequenceSteps).values([
+      { workspaceId, campaignId: c.id, stepNumber: 1, delayDays: 0 },
+      { workspaceId, campaignId: c.id, stepNumber: 2, delayDays: 3 },
+      { workspaceId, campaignId: c.id, stepNumber: 3, delayDays: 5 },
+    ]);
+    return c;
+  });
+}
+
+/** Take a prospect out of a campaign for good. "refused" = a business we don't serve: never offered for outreach again. */
+export async function stopEnrollment(e: { id: string; prospectId: string }, reason: "refused" | "poor_fit" | "suppressed", detail?: string) {
+  await d()
+    .update(schema.enrollments)
+    .set({ status: "stopped", stoppedReason: detail ? `${reason}: ${detail}`.slice(0, 500) : reason, prepStatus: "skipped", prepError: null, nextSendAt: null })
+    .where(eq(schema.enrollments.id, e.id));
+  if (reason === "refused") await d().update(schema.prospects).set({ stage: "do_not_contact" }).where(eq(schema.prospects.id, e.prospectId));
 }
 
 /** Enroll prospects (default: every eligible prospect of the client not yet in this campaign). */
@@ -79,6 +103,11 @@ export async function prepEnrollment(enrollmentId: string): Promise<boolean> {
     if (!campaign || !client || !prospect) throw new Error("Missing campaign, client or prospect");
     if (!steps.length) throw new Error("Campaign has no sequence steps");
     const company = prospect.companyId ? await d().query.companies.findFirst({ where: eq(schema.companies.id, prospect.companyId) }) : null;
+    const refused = refusedReason(company?.name, company?.industry);
+    if (refused) {
+      await stopEnrollment(e, "refused", refused);
+      return false;
+    }
     const mailbox = e.mailboxId ? await d().query.mailboxes.findFirst({ where: eq(schema.mailboxes.id, e.mailboxId) }) : null;
 
     // Emails written outside the app (imported with the CSV) win: no AI call, no cost.
@@ -137,6 +166,7 @@ export async function prepEnrollment(enrollmentId: string): Promise<boolean> {
         });
     }
     await d().update(schema.enrollments).set({ prepStatus: "drafted" }).where(eq(schema.enrollments.id, e.id));
+    await checkDrafts(e.id);
     return true;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -145,6 +175,57 @@ export async function prepEnrollment(enrollmentId: string): Promise<boolean> {
     if (err instanceof PrepBlocked || err instanceof SpendCapReached) return false;
     throw err;
   }
+}
+
+/** Below this the prospect doesn't match the ideal customer, so autopilot drops them. */
+export const MIN_FIT = 4;
+
+/**
+ * Run the automatic checks on an enrollment's fresh drafts.
+ *  - Autopilot on: pass = approved and started, fail = handed back to the writer (prepStatus "error" + why).
+ *  - Autopilot off: problems show as a warning next to the drafts a person is about to approve.
+ */
+export async function checkDrafts(enrollmentId: string): Promise<void> {
+  const e = await d().query.enrollments.findFirst({ where: eq(schema.enrollments.id, enrollmentId) });
+  if (!e || !["pending", "active"].includes(e.status)) return;
+  const [campaign, client, prospect, steps, msgs] = await Promise.all([
+    d().query.campaigns.findFirst({ where: eq(schema.campaigns.id, e.campaignId) }),
+    d().query.clients.findFirst({ where: and(eq(schema.clients.id, e.clientId), eq(schema.clients.workspaceId, e.workspaceId)) }),
+    d().query.prospects.findFirst({ where: eq(schema.prospects.id, e.prospectId) }),
+    d().select({ n: schema.sequenceSteps.stepNumber }).from(schema.sequenceSteps).where(eq(schema.sequenceSteps.campaignId, e.campaignId)).orderBy(asc(schema.sequenceSteps.stepNumber)),
+    d().select().from(schema.messages).where(and(eq(schema.messages.enrollmentId, e.id), eq(schema.messages.direction, "outbound"))),
+  ]);
+  if (!campaign || !client || !prospect || !msgs.some((m) => m.status === "draft")) return;
+  const company = prospect.companyId ? await d().query.companies.findFirst({ where: eq(schema.companies.id, prospect.companyId) }) : null;
+  const r = prospect.research;
+  const problems = checkEmails({
+    emails: msgs.filter((m) => m.stepNumber).map((m) => ({ step: m.stepNumber!, subject: m.subject ?? "", body: m.bodyText ?? "" })).sort((a, b) => a.step - b.step),
+    steps: steps.map((s) => s.n),
+    avoid: client.offer?.avoid,
+    brief: campaign.brief,
+    names: [prospect.firstName, prospect.lastName, company?.name],
+    facts: JSON.stringify([client.name, client.offer, campaign.brief, r?.summary, r?.personalizationHooks, r?.fitReason, company?.name, company?.sizeRange, prospect.title]),
+  });
+
+  if (!client.autopilotAt) {
+    await d().update(schema.enrollments).set({ prepError: problems.length ? `Check before you approve: ${problems.join(" ")}`.slice(0, 1000) : null }).where(eq(schema.enrollments.id, e.id));
+    return;
+  }
+
+  if (r?.halal === false) return stopEnrollment(e, "refused", r.halalReason);
+  if (typeof r?.fitScore === "number" && r.fitScore < MIN_FIT) return stopEnrollment(e, "poor_fit", r.fitReason);
+  if (r?.halal !== true) problems.push("Say whether the business is halal (research.halal).");
+  if (typeof r?.fitScore !== "number") problems.push("Score the fit (research.fitScore).");
+  if (!r?.sources?.some((s) => /^https?:\/\/\S+\.\S+/i.test(s.url))) problems.push("Give at least one web page the research came from (research.sources).");
+  if (problems.length) {
+    await d().update(schema.enrollments).set({ prepStatus: "error", prepError: `Held by the automatic checks: ${problems.join(" ")}`.slice(0, 1000) }).where(eq(schema.enrollments.id, e.id));
+    return;
+  }
+
+  await d().update(schema.messages).set({ status: "approved" }).where(and(eq(schema.messages.enrollmentId, e.id), eq(schema.messages.status, "draft")));
+  await d().update(schema.enrollments).set({ prepError: null }).where(eq(schema.enrollments.id, e.id));
+  if (campaign.status === "active") await startApproved(campaign);
+  await logEvent({ workspaceId: e.workspaceId, clientId: e.clientId, entityType: "enrollment", entityId: e.id, type: "drafts.auto_approved", actor: "autopilot" });
 }
 
 /** Approve every draft in a campaign (operator reviewed them). */
@@ -165,17 +246,29 @@ export async function approveAllDrafts(workspaceId: string, campaignId: string) 
  */
 export async function launchCampaign(workspaceId: string, campaignId: string, userId: string) {
   const c = await getCampaign(workspaceId, campaignId);
-  let mailboxId = c.mailboxId;
-  if (!mailboxId) {
-    const mb = await d().query.mailboxes.findFirst({
-      where: and(eq(schema.mailboxes.clientId, c.clientId), inArray(schema.mailboxes.status, ["active", "warming"])),
-    });
-    // Dry run (SENDING_ENABLED=false) can walk the whole sequence without a mailbox.
-    if (!mb && config.sendingEnabled()) throw new Error("Connect a sending mailbox for this client first.");
-    mailboxId = mb?.id ?? null;
-  }
-  await d().update(schema.campaigns).set({ status: "active", approvedAt: new Date(), approvedBy: userId, mailboxId }).where(eq(schema.campaigns.id, c.id));
+  // Dry run (SENDING_ENABLED=false) can walk the whole sequence without a mailbox.
+  if (config.sendingEnabled() && !(await mailboxFor(c))) throw new Error("Connect a sending mailbox for this client first.");
+  await d().update(schema.campaigns).set({ status: "active", approvedAt: new Date(), approvedBy: userId }).where(eq(schema.campaigns.id, c.id));
+  const started = await startApproved(c);
+  await logEvent({ workspaceId, clientId: c.clientId, entityType: "campaign", entityId: c.id, type: "campaign.launched", actor: userId, payload: { started } });
+  return started;
+}
+
+type Campaign = typeof schema.campaigns.$inferSelect;
+
+async function mailboxFor(c: Campaign): Promise<string | null> {
+  if (c.mailboxId) return c.mailboxId;
+  const mb = await d().query.mailboxes.findFirst({
+    where: and(eq(schema.mailboxes.clientId, c.clientId), eq(schema.mailboxes.workspaceId, c.workspaceId), inArray(schema.mailboxes.status, ["active", "warming"])),
+  });
+  return mb?.id ?? null;
+}
+
+/** Start every pending enrollment whose first email is approved. Picks up a mailbox connected since the campaign began. */
+async function startApproved(c: Campaign): Promise<number> {
+  const mailboxId = await mailboxFor(c);
   if (mailboxId) {
+    if (!c.mailboxId) await d().update(schema.campaigns).set({ mailboxId }).where(eq(schema.campaigns.id, c.id));
     await d().update(schema.enrollments).set({ mailboxId }).where(and(eq(schema.enrollments.campaignId, c.id), isNull(schema.enrollments.mailboxId)));
     const campaignEnrollments = d().select({ id: schema.enrollments.id }).from(schema.enrollments).where(eq(schema.enrollments.campaignId, c.id));
     await d().update(schema.messages).set({ mailboxId }).where(and(inArray(schema.messages.enrollmentId, campaignEnrollments), isNull(schema.messages.mailboxId)));
@@ -192,7 +285,6 @@ export async function launchCampaign(workspaceId: string, campaignId: string, us
       .set({ status: "active", nextSendAt: new Date() })
       .where(inArray(schema.enrollments.id, ready.map((r) => r.id)));
   }
-  await logEvent({ workspaceId, clientId: c.clientId, entityType: "campaign", entityId: c.id, type: "campaign.launched", actor: userId, payload: { started: ready.length } });
   return ready.length;
 }
 

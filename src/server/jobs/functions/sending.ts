@@ -1,4 +1,4 @@
-import { and, eq, lte, inArray } from "drizzle-orm";
+import { and, eq, lte, inArray, notInArray } from "drizzle-orm";
 import { cron } from "inngest";
 import { inngest, sendStepDue } from "../client";
 import { db, schema } from "@/server/db";
@@ -18,7 +18,8 @@ export const dispatchDueSends = inngest.createFunction(
         .select({ id: schema.enrollments.id, mailboxId: schema.enrollments.mailboxId, step: schema.enrollments.currentStep })
         .from(schema.enrollments)
         .innerJoin(schema.campaigns, eq(schema.campaigns.id, schema.enrollments.campaignId))
-        .where(and(eq(schema.enrollments.status, "active"), lte(schema.enrollments.nextSendAt, new Date()), inArray(schema.campaigns.status, ["active"])))
+        .innerJoin(schema.clients, eq(schema.clients.id, schema.enrollments.clientId))
+        .where(and(eq(schema.enrollments.status, "active"), lte(schema.enrollments.nextSendAt, new Date()), inArray(schema.campaigns.status, ["active"]), notInArray(schema.clients.status, ["paused", "churned"])))
         .orderBy(schema.enrollments.nextSendAt)
         .limit(500),
     );

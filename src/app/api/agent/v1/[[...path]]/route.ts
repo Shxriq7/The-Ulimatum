@@ -1,18 +1,19 @@
 import type { NextRequest } from "next/server";
 import {
-  authenticateAgent, agentContext, agentProspectsNeedingDrafts, agentSubmitDraft, agentRepliesNeedingLabels, agentLabelReply, agentImportProspects,
-  DraftSubmission, LabelSubmission, type AgentScope,
+  authenticateAgent, agentContext, agentProspectsNeedingDrafts, agentSubmitDraft, agentRepliesNeedingLabels, agentLabelReply, agentImportProspects, agentPause,
+  DraftSubmission, LabelSubmission, PauseSubmission, type AgentScope,
 } from "@/server/modules/agent";
 
 /**
  * Chat connection API, one client per key. Send `Authorization: Bearer ult_...`.
  *   GET  /api/agent/v1                      → this help
- *   GET  /api/agent/v1/context              → client offer, ICP, campaigns, writing rules
+ *   GET  /api/agent/v1/context              → autopilot state, client offer, ICP, campaigns, writing rules
  *   GET  /api/agent/v1/prospects?limit=25   → enrolled prospects that need research + emails
  *   POST /api/agent/v1/drafts               → { enrollmentId, research?, emails: [{ step, subject, body }] }
  *   GET  /api/agent/v1/replies?limit=25     → replies that still need a label
  *   POST /api/agent/v1/replies/{id}/label   → { label, reasoning, suggestedReply }
  *   POST /api/agent/v1/prospects/import     → text/csv body, same columns as the console import
+ *   POST /api/agent/v1/pause                → { reason } stops all of this client's emails until the operator resumes
  */
 const HELP = {
   service: "the-ultimatum agent api v1",
@@ -24,9 +25,10 @@ const HELP = {
     "GET /api/agent/v1/replies?limit=25",
     "POST /api/agent/v1/replies/{messageId}/label {label, reasoning, suggestedReply}",
     "POST /api/agent/v1/prospects/import (text/csv)",
+    "POST /api/agent/v1/pause {reason}",
   ],
   labels: ["interested", "question", "not_now", "not_interested", "unsubscribe", "out_of_office", "bounce", "wrong_person", "other"],
-  note: "Nothing here sends email. Drafts wait for a human to approve and launch.",
+  note: "On autopilot, emails that pass the automatic checks are approved and sent on schedule. Otherwise they wait for a person in the console.",
 };
 
 type Ctx = RouteContext<"/api/agent/v1/[[...path]]">;
@@ -96,6 +98,11 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     }
     if (path.join("/") === "prospects/import") {
       return Response.json(await agentImportProspects(s, await req.text()));
+    }
+    if (path.join("/") === "pause") {
+      const parsed = PauseSubmission.safeParse(await req.json());
+      if (!parsed.success) throw new Error("Give a reason of 5 to 500 characters");
+      return Response.json(await agentPause(s, parsed.data.reason));
     }
     return Response.json({ error: "Unknown endpoint", help: HELP }, { status: 404 });
   } catch (err) {

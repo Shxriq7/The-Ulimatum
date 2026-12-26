@@ -4,7 +4,8 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/server/db";
 import { importProspects } from "./prospects";
-import { prepEnrollment, needsPrep } from "./campaigns";
+import { prepEnrollment, needsPrep, stopEnrollment, MIN_FIT } from "./campaigns";
+import { autopilotStatus, enrollNewProspects, pauseClient } from "./autopilot";
 import { isSuppressed } from "./suppression";
 import { applyClassification } from "./replies";
 import { logEvent } from "./events";
@@ -13,7 +14,8 @@ import { listDoNotContact } from "./profile";
 /**
  * The "chat connection": a Claude chat (one per client) does research, drafting and reply sorting
  * outside the app, then writes results back here. Everything is scoped to ONE client by its key.
- * Nothing it writes can send email: drafts still need a human to approve and launch in the console.
+ * On autopilot its emails go out once they pass the automatic checks. Otherwise a person approves them in the console.
+ * It can pause its client, never start or resume one.
  */
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -55,7 +57,9 @@ export async function agentContext(s: AgentScope) {
   const steps = campaigns.length
     ? await d.select().from(schema.sequenceSteps).where(inArray(schema.sequenceSteps.campaignId, campaigns.map((c) => c.id))).orderBy(asc(schema.sequenceSteps.stepNumber))
     : [];
+  const autopilot = await autopilotStatus(s);
   return {
+    autopilot,
     client: {
       name: client.name,
       website: client.website,
@@ -77,15 +81,20 @@ export async function agentContext(s: AgentScope) {
       "Open with something specific and true about the prospect. Never invent facts, numbers or claims.",
       "Claims about the client come only from offer.proofPoints and the rest of the offer. Never say anything listed in offer.avoid.",
       "Skip anyone matching icp.exclusions, and every email or domain in doNotContact.",
+      "Never write to a haram business: riba-based banks, lenders and insurers, alcohol, gambling, pork, tobacco, adult content, fortune telling and the like. If the client itself turns out to be one, POST /pause and say why.",
+      "Email 1 ends with an easy way out, such as: If it's not for you, reply no and I won't write again.",
       "One low-friction call to action. No signature (the app appends it).",
       "Follow-ups can leave the subject empty: they reply in the same thread.",
-      "Nothing you send here is emailed until a human approves it in the console.",
+      autopilot.on
+        ? "Nobody reads your emails before they go out. They're sent as soon as they pass the automatic checks, so write each one as the final version."
+        : "Nothing you send here is emailed until a person approves it in the console.",
     ],
   };
 }
 
 /** Enrolled prospects that still need research + emails. */
 export async function agentProspectsNeedingDrafts(s: AgentScope, limit = 25) {
+  await enrollNewProspects(s);
   const rows = await db()
     .select({ e: schema.enrollments, p: schema.prospects, company: schema.companies, campaign: schema.campaigns.name })
     .from(schema.enrollments)
@@ -99,7 +108,7 @@ export async function agentProspectsNeedingDrafts(s: AgentScope, limit = 25) {
   const allowed = [];
   for (const r of rows) {
     if (await isSuppressed(s.workspaceId, s.clientId, r.p.email)) {
-      await db().update(schema.enrollments).set({ status: "stopped", stoppedReason: "suppressed", prepStatus: "skipped", nextSendAt: null }).where(eq(schema.enrollments.id, r.e.id));
+      await stopEnrollment(r.e, "suppressed");
       continue;
     }
     allowed.push(r);
@@ -123,12 +132,17 @@ export const DraftSubmission = z.object({
       sources: z.array(z.object({ url: z.string().max(500), note: z.string().max(300).optional() })).max(10).optional(),
       fitScore: z.number().min(0).max(10).optional(),
       fitReason: z.string().max(500).optional(),
+      halal: z.boolean().optional(),
+      halalReason: z.string().max(300).optional(),
     })
     .optional(),
-  emails: z.array(z.object({ step: z.number().int().min(1).max(9), subject: z.string().max(200).default(""), body: z.string().min(1).max(5000) })).min(1).max(9),
+  emails: z.array(z.object({ step: z.number().int().min(1).max(9), subject: z.string().max(200).default(""), body: z.string().min(1).max(5000) })).max(9).default([]),
 });
 
-/** Save research + emails for one enrollment. They land as drafts for a human to review. */
+/**
+ * Save research + emails for one enrollment. On autopilot they're approved if they pass the checks and refused with the
+ * reasons if they don't; otherwise they wait as drafts. A haram or poor-fit prospect is dropped, no emails needed.
+ */
 export async function agentSubmitDraft(s: AgentScope, input: z.infer<typeof DraftSubmission>) {
   const d = db();
   const e = await d.query.enrollments.findFirst({
@@ -138,6 +152,16 @@ export async function agentSubmitDraft(s: AgentScope, input: z.infer<typeof Draf
   const prospect = await d.query.prospects.findFirst({ where: eq(schema.prospects.id, e.prospectId) });
   if (!prospect || (await isSuppressed(s.workspaceId, s.clientId, prospect.email))) throw new Error("This prospect is on the do-not-contact list");
   if (!["pending", "active"].includes(e.status)) throw new Error(`Enrollment is ${e.status}; drafts not accepted`);
+  const { halal, halalReason, fitScore, fitReason } = input.research ?? {};
+  if (halal === false) {
+    await stopEnrollment(e, "refused", halalReason);
+    return { enrollmentId: e.id, status: "refused" };
+  }
+  if (fitScore !== undefined && fitScore < MIN_FIT && (await autopilotStatus(s)).on) {
+    await stopEnrollment(e, "poor_fit", fitReason);
+    return { enrollmentId: e.id, status: "dropped" };
+  }
+  if (!input.emails.length) throw new Error("Write one email per campaign step");
   await d
     .update(schema.prospects)
     .set({
@@ -149,9 +173,12 @@ export async function agentSubmitDraft(s: AgentScope, input: z.infer<typeof Draf
       })}::jsonb`,
     })
     .where(eq(schema.prospects.id, e.prospectId));
-  const ok = await prepEnrollment(e.id);
-  if (!ok) throw new Error("Could not create drafts");
-  return { enrollmentId: e.id, status: "drafted" };
+  await prepEnrollment(e.id);
+  const after = await d.query.enrollments.findFirst({ where: eq(schema.enrollments.id, e.id) });
+  if (after?.status === "stopped") return { enrollmentId: e.id, status: after.stoppedReason?.startsWith("refused") ? "refused" : "dropped" };
+  if (after?.prepStatus !== "drafted") throw new Error(after?.prepError ?? "Could not create drafts");
+  const waiting = await d.query.messages.findFirst({ where: and(eq(schema.messages.enrollmentId, e.id), eq(schema.messages.status, "draft")) });
+  return { enrollmentId: e.id, status: waiting ? "drafted" : "approved", ...(after.prepError ? { warning: after.prepError } : {}) };
 }
 
 /** Replies nobody (no rule, no AI, no human) has placed yet. */
@@ -215,4 +242,12 @@ export async function agentLabelReply(s: AgentScope, messageId: string, input: z
 export async function agentImportProspects(s: AgentScope, csv: string) {
   if (csv.length > 5_000_000) throw new Error("CSV too large (max 5 MB)");
   return importProspects(s.workspaceId, s.clientId, csv, "chat");
+}
+
+export const PauseSubmission = z.object({ reason: z.string().trim().min(5).max(500) });
+
+/** The chat's emergency stop. Only the operator can resume. */
+export async function agentPause(s: AgentScope, reason: string) {
+  await pauseClient(s.workspaceId, s.clientId, reason, `agent:${s.keyId}`);
+  return { paused: true };
 }

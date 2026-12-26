@@ -86,6 +86,9 @@ export const prospects = pgTable(
       model?: string;
       fitScore?: number;
       fitReason?: string;
+      /** The researcher's call on whether this business is one we may write to. */
+      halal?: boolean;
+      halalReason?: string;
       /** Emails written outside the app (e.g. in Claude chat) and imported with the CSV. Used instead of AI drafting. */
       preparedEmails?: { step: number; subject: string; body: string }[];
     }>(),
