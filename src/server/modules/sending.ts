@@ -6,6 +6,7 @@ import { gmailFor, sendEmail } from "@/server/integrations/gmail/client";
 import { isSuppressed } from "./suppression";
 import { isInSendWindow, addDays } from "./schedule";
 import { logEvent } from "./events";
+import { pauseClient, stopSignal } from "./autopilot";
 
 export type SendResult =
   | { status: "sent"; messageId: string }
@@ -27,6 +28,9 @@ export async function sendNextStep(enrollmentId: string): Promise<SendResult> {
 
   const campaign = await d.query.campaigns.findFirst({ where: eq(schema.campaigns.id, e.campaignId) });
   if (!campaign || campaign.status !== "active" || !campaign.approvedAt) return { status: "skipped", reason: "campaign not active/approved" };
+
+  const client = await d.query.clients.findFirst({ where: and(eq(schema.clients.id, e.clientId), eq(schema.clients.workspaceId, e.workspaceId)) });
+  if (!client || client.status === "paused" || client.status === "churned") return { status: "skipped", reason: "client paused" };
 
   const stepNumber = e.currentStep + 1;
   const step = await d.query.sequenceSteps.findFirst({
@@ -54,6 +58,19 @@ export async function sendNextStep(enrollmentId: string): Promise<SendResult> {
 
   if (!live) return simulateStep(e, stepNumber, now);
   if (!mailbox?.encryptedRefreshToken) return { status: "deferred", reason: "mailbox not ready" };
+
+  // Can't see the inbox = can't know who already answered. Hold follow-ups until reply sync is back.
+  if (stepNumber > 1 && (!mailbox.lastSyncedAt || now.getTime() - mailbox.lastSyncedAt.getTime() > 2 * 3_600_000))
+    return { status: "deferred", reason: "replies not checked in the last 2 hours" };
+
+  // Nobody is watching each send on autopilot, so bad signals stop the client by themselves.
+  if (client.autopilotAt) {
+    const stop = await stopSignal(client);
+    if (stop) {
+      await pauseClient(e.workspaceId, e.clientId, stop, "autopilot");
+      return { status: "skipped", reason: "client paused" };
+    }
+  }
 
   const since24h = new Date(now.getTime() - 24 * 3_600_000);
   const [{ sentToday }] = await d

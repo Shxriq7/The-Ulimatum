@@ -5,6 +5,7 @@ import { and, count, desc, eq, isNull } from "drizzle-orm";
 import { requireOperator } from "@/server/auth/session";
 import { monthSpendUsd } from "@/server/modules/ai-usage";
 import { db, schema } from "@/server/db";
+import { refusedReason } from "@/server/modules/refused";
 import { listDoNotContact } from "@/server/modules/profile";
 import { STEPS } from "@/lib/profile";
 import { config } from "@/lib/env";
@@ -19,7 +20,7 @@ import { PageHeader } from "@/components/page-header";
 import { StageBadge } from "@/components/stage-badge";
 import { AccessLinkForm } from "./access-link-form";
 import { openAccessLinks } from "@/server/modules/access-links";
-import { updateClient, importProspectsAction, createCampaign, updateMailbox, createAgentKeyAction, revokeAgentKeyAction, revokeAccessLinkAction, removePortalUserAction } from "../../actions";
+import { updateClient, importProspectsAction, createCampaign, updateMailbox, createAgentKeyAction, revokeAgentKeyAction, revokeAccessLinkAction, removePortalUserAction, startAutopilotAction, pauseClientAction, resumeClientAction } from "../../actions";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -43,6 +44,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
   ]);
   const agentKeys = await d.select().from(schema.agentKeys).where(and(eq(schema.agentKeys.clientId, id), isNull(schema.agentKeys.revokedAt)));
   const doNotContact = await listDoNotContact({ workspaceId, clientId: client.id });
+  const refused = refusedReason(client.name, client.offer?.about, client.offer?.summary);
   const total = stageCounts.reduce((a, b) => a + b.n, 0);
   const aiSpent = await monthSpendUsd(client.id);
   const googleReady = (() => { try { config.google(); return true; } catch { return false; } })();
@@ -140,6 +142,36 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
         </div>
 
         <div className="flex flex-col gap-6">
+          {/* Autopilot */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Autopilot</CardTitle>
+              <CardDescription>The client&apos;s chat finds companies and writes to them. Emails that pass the automatic checks go out without your approval.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3 text-sm">
+              {client.status === "paused" ? (
+                <>
+                  <p><span className="font-semibold">Paused.</span> {client.pausedReason ?? "Nothing is sent, follow-ups included."}</p>
+                  <form action={resumeClientAction}><input type="hidden" name="clientId" value={client.id} /><Button>Resume</Button></form>
+                </>
+              ) : (
+                <>
+                  {client.autopilotAt ? (
+                    <p>On since {client.autopilotAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dubai" })}. It pauses itself if emails bounce, people keep opting out, or Gmail fails.</p>
+                  ) : (
+                    <ActionForm action={startAutopilotAction}>
+                      <input type="hidden" name="clientId" value={client.id} />
+                      {refused && <p className="rounded-lg bg-warn-soft p-3 text-warn-ink">Their details mention {refused}. If that&apos;s what they do, don&apos;t take them on.</p>}
+                      <label className="flex min-h-11 items-center gap-3 font-semibold"><input type="checkbox" name="halal" value="yes" required className="size-5 shrink-0 accent-primary" />I checked: this business is halal</label>
+                      <div><SubmitButton>Start autopilot</SubmitButton></div>
+                    </ActionForm>
+                  )}
+                  <form action={pauseClientAction}><input type="hidden" name="clientId" value={client.id} /><Button variant="outline">Pause all emails</Button></form>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Campaigns */}
           <Card>
             <CardHeader><CardTitle>Campaigns</CardTitle></CardHeader>
@@ -195,7 +227,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/o
             <CardHeader>
               <CardTitle>Chat connection</CardTitle>
               <CardDescription>
-                A key lets this client&apos;s Claude chat read targeting, prospects and replies, and write back research, drafts and reply labels for this client only. It can&apos;t send anything: you still approve and launch.
+                A key lets this client&apos;s Claude chat read targeting, prospects and replies, and write back research, emails and reply labels for this client only. With autopilot off, its emails wait for your approval.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm">

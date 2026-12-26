@@ -94,13 +94,19 @@ export async function applyClassification(messageId: string, c: ReplyClassificat
   if (stage) await d.update(schema.prospects).set({ stage }).where(eq(schema.prospects.id, reply.prospectId));
 
   if (c.label === "unsubscribe" || c.label === "bounce") {
-    await suppress({
-      workspaceId: reply.workspaceId,
-      clientId: c.label === "bounce" ? null : reply.clientId,
-      email: reply.fromEmail,
-      reason: c.label === "bounce" ? "bounce" : "unsubscribe",
-      note: `auto from message ${messageId}`,
-    });
+    const prospect = await d.query.prospects.findFirst({ where: eq(schema.prospects.id, reply.prospectId) });
+    // A bounce notice comes from mailer-daemon, so block the address we wrote to. An opt-out may come from a colleague's
+    // address: block that one as well.
+    const emails = new Set([prospect?.email, c.label === "unsubscribe" ? reply.fromEmail : null].filter((x): x is string => Boolean(x)));
+    for (const email of emails) {
+      await suppress({
+        workspaceId: reply.workspaceId,
+        clientId: c.label === "bounce" ? null : reply.clientId,
+        email,
+        reason: c.label === "bounce" ? "bounce" : "unsubscribe",
+        note: `auto from message ${messageId}`,
+      });
+    }
   }
 
   if (c.label === "interested" || c.label === "question") {

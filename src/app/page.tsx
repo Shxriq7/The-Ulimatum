@@ -12,7 +12,7 @@ const STEPS = [
 
 // Each of these is enforced in the product today. Don't add one that isn't.
 const RULES = [
-  { title: "Nothing goes out unread", text: "A person approves every email before it is sent. What was approved is exactly what gets sent." },
+  { title: "Every email gets checked", text: "Automatic checks look for made-up numbers, unfilled blanks, wrong names and anything you told us never to say." },
   { title: "One reply ends the sequence", text: "The moment someone answers, the follow-ups stop. If they ask not to be contacted, we don't write to them again." },
   { title: "Your mailbox stays yours", text: "We never see your password, and you can cut our access whenever you like." },
   { title: "No invented proof", text: "We only use results and credentials you can show. If you don't have one yet, the email does without it." },

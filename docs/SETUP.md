@@ -29,6 +29,7 @@ The app is already deployed on Vercel (project `the-ultimatum`). These are the s
 2. **Connect a mailbox** on the client page. The mailbox owner signs in with Google. Set the sender name and signature, and keep the status at `warming` with a cap of 10 to 20 a day at first.
 3. **Import prospects** (CSV or paste).
 4. **New campaign** → write the brief → **Enroll all prospects** → **Research & draft**. Claude researches each company on the web and writes the first email plus follow-ups.
+   **On autopilot, steps 4 to 6 happen by themselves**: confirm the business is halal, click **Start autopilot** on the client page, and follow `docs/CHAT_ROUTINE.md`.
 5. Read every draft. Edit, **Save & approve** (or **Approve all drafts** once you trust it).
 6. **Approve & launch**. With `SENDING_ENABLED` off it's a dry run, so check the dashboard. Then send to your own second address, reply "interested, call me", and watch it land in **Inbox** labelled within about 10 minutes.
 7. Turn `SENDING_ENABLED=true` and go.

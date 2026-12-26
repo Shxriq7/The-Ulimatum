@@ -27,5 +27,5 @@ Next.js 16 (App Router, TS, Tailwind 4, shadcn/ui) · Supabase (Postgres, Auth, 
 1. Every tenant table has `workspace_id`. Every server query filters by it.
 2. Schema changes go through `src/server/db/schema` → `pnpm db:generate` → commit the migration. CI fails on drift.
 3. AI runs at prep time and its output is saved. Sending never calls AI.
-4. No email leaves unless the campaign is approved, the draft is approved, the prospect isn't suppressed, and `SENDING_ENABLED=true`.
+4. No email leaves unless the campaign is approved, the draft is approved (by a person, or by the automatic checks on autopilot), the client isn't paused, the prospect isn't suppressed, and `SENDING_ENABLED=true`.
 5. Secrets live in `.env.local` / Vercel env only. OAuth tokens are encrypted at rest.

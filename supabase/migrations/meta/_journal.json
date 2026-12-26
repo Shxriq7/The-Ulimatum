@@ -85,6 +85,13 @@
       "when": 1798198919961,
       "tag": "20261225114159_access_links_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798301471353,
+      "tag": "20261226161111_autopilot",
+      "breakpoints": true
     }
   ]
 }

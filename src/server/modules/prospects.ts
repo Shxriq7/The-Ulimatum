@@ -3,15 +3,16 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 import { parseCsv, domainFrom, EMAIL_RE, preparedEmailsFrom } from "./csv";
 import { isSuppressed } from "./suppression";
+import { refusedReason } from "./refused";
 import { logEvent } from "./events";
 
-export type ImportResult = { imported: number; duplicates: number; invalid: number; suppressed: number; total: number; withEmails: number; updated: number };
+export type ImportResult = { imported: number; duplicates: number; invalid: number; suppressed: number; total: number; withEmails: number; updated: number; refused: number };
 
-/** Import a CSV of prospects for one client. Dedupes by email per client, skips suppressed and invalid rows. */
+/** Import a CSV of prospects for one client. Dedupes by email per client, skips suppressed, invalid and refused (haram) rows. */
 export async function importProspects(workspaceId: string, clientId: string, csv: string, source = "csv"): Promise<ImportResult> {
   const rows = parseCsv(csv);
   const d = db();
-  const result: ImportResult = { imported: 0, duplicates: 0, invalid: 0, suppressed: 0, total: rows.length, withEmails: 0, updated: 0 };
+  const result: ImportResult = { imported: 0, duplicates: 0, invalid: 0, suppressed: 0, total: rows.length, withEmails: 0, updated: 0, refused: 0 };
   const inDb = new Set<string>();
   const seen = new Set<string>();
 
@@ -42,6 +43,7 @@ export async function importProspects(workspaceId: string, clientId: string, csv
     }
     seen.add(email);
     if (await isSuppressed(workspaceId, clientId, email)) { result.suppressed++; continue; }
+    if (refusedReason(r.company, r.industry)) { result.refused++; continue; }
 
     let firstName = r.firstName || null;
     let lastName = r.lastName || null;

@@ -7,7 +7,8 @@ import { config } from "@/lib/env";
 import { requireOperator, assertClientInWorkspace } from "@/server/auth/session";
 import { db, schema } from "@/server/db";
 import { importProspects } from "@/server/modules/prospects";
-import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDrafts, launchCampaign, pauseCampaign, getCampaign, resetDryRun } from "@/server/modules/campaigns";
+import { enrollProspects, enrollmentsNeedingPrep, prepEnrollment, approveAllDrafts, launchCampaign, pauseCampaign, getCampaign, resetDryRun, createCampaign as newCampaign } from "@/server/modules/campaigns";
+import { startAutopilot, pauseClient, resumeClient } from "@/server/modules/autopilot";
 import { queuePrep } from "@/server/jobs/dispatch";
 import { sendManualReply } from "@/server/modules/replies";
 import { suppress } from "@/server/modules/suppression";
@@ -52,6 +53,7 @@ export async function updateClient(_: ActionState, form: FormData): Promise<Acti
         name: String(form.get("name") ?? "").trim() || undefined,
         website: str(form.get("website")),
         status: (str(form.get("status")) as typeof schema.clients.$inferInsert.status) ?? undefined,
+        ...(str(form.get("status")) === "paused" ? {} : { pausedReason: null }),
         offer: {
           about: str(form.get("about")) ?? undefined,
           summary: str(form.get("offerSummary")) ?? undefined,
@@ -78,6 +80,32 @@ export async function updateClient(_: ActionState, form: FormData): Promise<Acti
   }
 }
 
+export async function startAutopilotAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const { workspaceId, user } = await requireOperator();
+    const clientId = z.uuid().parse(form.get("clientId"));
+    const r = await startAutopilot({ workspaceId, clientId }, user.id, form.get("halal") === "yes");
+    revalidatePath(`/ops/clients/${clientId}`);
+    return { ok: true, message: `Autopilot is on for "${r.campaign}".${config.sendingEnabled() ? "" : " Dry run: nothing is emailed yet."}` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function pauseClientAction(form: FormData) {
+  const { workspaceId, user } = await requireOperator();
+  const clientId = z.uuid().parse(form.get("clientId"));
+  await pauseClient(workspaceId, clientId, null, user.id);
+  revalidatePath(`/ops/clients/${clientId}`);
+}
+
+export async function resumeClientAction(form: FormData) {
+  const { workspaceId, user } = await requireOperator();
+  const clientId = z.uuid().parse(form.get("clientId"));
+  await resumeClient(workspaceId, clientId, user.id);
+  revalidatePath(`/ops/clients/${clientId}`);
+}
+
 export async function importProspectsAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
     const { workspaceId } = await requireOperator();
@@ -92,7 +120,7 @@ export async function importProspectsAction(_: ActionState, form: FormData): Pro
     if (!csv.trim()) throw new Error("Choose a CSV file or paste rows.");
     const r = await importProspects(workspaceId, clientId, csv);
     revalidatePath(`/ops/clients/${clientId}`);
-    return { ok: true, message: `Imported ${r.imported} of ${r.total} (${r.withEmails} with written emails). Emails attached to ${r.updated} existing prospects. Duplicates ${r.duplicates}, invalid ${r.invalid}, suppressed ${r.suppressed}.` };
+    return { ok: true, message: `Imported ${r.imported} of ${r.total} (${r.withEmails} with written emails). Emails attached to ${r.updated} existing prospects. Duplicates ${r.duplicates}, invalid ${r.invalid}, suppressed ${r.suppressed}, refused as haram ${r.refused}.` };
   } catch (e) {
     return fail(e);
   }
@@ -192,13 +220,7 @@ export async function createCampaign(form: FormData) {
   const clientId = String(form.get("clientId"));
   await assertClientInWorkspace(clientId, workspaceId);
   const name = String(form.get("name") ?? "").trim() || "New campaign";
-  const [c] = await db().insert(schema.campaigns).values({ workspaceId, clientId, name, brief: str(form.get("brief")) }).returning({ id: schema.campaigns.id });
-  // Sensible default sequence: opener + 2 follow-ups.
-  await db().insert(schema.sequenceSteps).values([
-    { workspaceId, campaignId: c.id, stepNumber: 1, delayDays: 0 },
-    { workspaceId, campaignId: c.id, stepNumber: 2, delayDays: 3 },
-    { workspaceId, campaignId: c.id, stepNumber: 3, delayDays: 5 },
-  ]);
+  const c = await newCampaign(workspaceId, clientId, name, str(form.get("brief")));
   redirect(`/ops/campaigns/${c.id}`);
 }
 
