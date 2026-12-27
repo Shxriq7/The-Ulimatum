@@ -102,6 +102,7 @@ export default function Home() {
           <Wordmark />
           <nav aria-label="Footer" className="flex gap-6 text-sm">
             <Link href="/login" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Sign in</Link>
+            <Link href="/privacy" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Privacy</Link>
             <Link href="/setup" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">System status</Link>
           </nav>
         </div>
