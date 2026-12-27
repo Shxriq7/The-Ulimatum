@@ -18,7 +18,7 @@ The app is already deployed on Vercel (project `the-ultimatum`). These are the s
 
 1. console.cloud.google.com → New project `the-ultimatum`.
 2. APIs & Services → Library → enable **Gmail API**.
-3. Google Auth Platform → **Branding**: app name, support email. **Audience**: External. **Data access**: add `gmail.send` and `gmail.readonly`.
+3. Google Auth Platform → **Branding**: app name, support email, home page `https://<your-app>.vercel.app`, privacy policy `https://<your-app>.vercel.app/privacy` (Google won't publish the app without both). **Audience**: External. **Data access**: add `gmail.send` and `gmail.readonly`.
 4. **Clients → Create client → Web application**. Authorized redirect URI: `https://<your-app>.vercel.app/api/google/oauth/callback` (add `http://localhost:3000/api/google/oauth/callback` too for local dev).
 5. Copy the Client ID / Secret into Vercel env as `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
 6. **Audience → Publish app** ("In production"). Without this, Google kills the connection every 7 days. Unverified is fine under 100 users. The mailbox owner sees "Google hasn't verified this app" and clicks _Advanced → continue_. Warn your client first.
