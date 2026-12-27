@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "What The Ultimatum collects, how it uses Gmail access, and how to get your data deleted.",
 };
 
-const CONTACT = "mohamedshariq77@gmail.com";
+const CONTACT = "mohamedshariq98@gmail.com";
 const link = "font-semibold text-primary underline underline-offset-4";
 
 // Everything here describes what the code does today. If you change what is stored, who can see it or
